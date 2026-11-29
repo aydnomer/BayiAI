@@ -17,17 +17,21 @@ public class SahteRepository<T> : IRepository<T> where T : BaseEntity
     public int KaydetSayisi { get; private set; }
 
     // Task.FromResult: Async metot gibi davranan ama hemen sonuç veren görev.
-    public Task<T?> GetirAsync(int id) => Task.FromResult(Kayitlar.FirstOrDefault(x => x.Id == id));
+    // Gerçek veritabanında silinmiş (SilindiMi = true) kayıtlar sorgulara gelmez (DbContext'teki global filtre).
+    // Sahte depoda da aynısını yapıyoruz: Sorgular sadece silinmemiş kayıtlara bakar.
+    private IEnumerable<T> Aktifler => Kayitlar.Where(x => !x.SilindiMi);
+
+    public Task<T?> GetirAsync(int id) => Task.FromResult(Aktifler.FirstOrDefault(x => x.Id == id));
 
     // filtre.Compile(): Expression'ı (SQL'e çevrilecek ifade) normal C# fonksiyonuna çevirir, listede çalıştırabilelim diye.
     public Task<List<T>> ListeleAsync(Expression<Func<T, bool>>? filtre = null) =>
-        Task.FromResult(filtre is null ? Kayitlar.ToList() : Kayitlar.Where(filtre.Compile()).ToList());
+        Task.FromResult(filtre is null ? Aktifler.ToList() : Aktifler.Where(filtre.Compile()).ToList());
 
     public Task<T?> BulAsync(Expression<Func<T, bool>> filtre) =>
-        Task.FromResult(Kayitlar.FirstOrDefault(filtre.Compile()));
+        Task.FromResult(Aktifler.FirstOrDefault(filtre.Compile()));
 
     public Task<bool> VarMiAsync(Expression<Func<T, bool>> filtre) =>
-        Task.FromResult(Kayitlar.Any(filtre.Compile()));
+        Task.FromResult(Aktifler.Any(filtre.Compile()));
 
     public Task EkleAsync(T entity)
     {
@@ -59,7 +63,11 @@ public class SabitSaat : TimeProvider
     private DateTimeOffset _simdi;
 
     // Başlangıç zamanını biz veririz.
-    public SabitSaat(DateTime baslangic) => _simdi = new DateTimeOffset(baslangic, TimeSpan.Zero);
+    // SpecifyKind(..., Unspecified): DateTime.Today / DateTime.Now "yerel saat" (Local) işaretli gelir.
+    // Local işaretli bir tarihe +00:00 dilimi verilirse .NET hata fırlatır (Türkiye +03:00).
+    // İşareti kaldırınca tarih "olduğu gibi" kabul edilir, hata olmaz.
+    public SabitSaat(DateTime baslangic) =>
+        _simdi = new DateTimeOffset(DateTime.SpecifyKind(baslangic, DateTimeKind.Unspecified), TimeSpan.Zero);
 
     // override: Üst sınıftaki metodu kendi versiyonumuzla değiştiriyoruz. Her zaman bizim saatimizi döndür.
     public override DateTimeOffset GetUtcNow() => _simdi;
@@ -86,6 +94,9 @@ public class SahteSiparisRepository : SahteRepository<Siparis>, ISiparisReposito
             siparis.Bayi = _bayiler.Kayitlar.FirstOrDefault(b => b.Id == siparis.BayiId);
         return Task.FromResult(siparis);
     }
+
+    public Task<List<Siparis>> KalemleriyleListeleAsync(DateTime baslangic, DateTime bitis) =>
+        ListeleAsync(x => x.SiparisTarihi >= baslangic && x.SiparisTarihi < bitis);
 }
 
 // Testlerde ortak kullanılan küçük yardımcı metotlar.
