@@ -13,4 +13,8 @@ public interface ISiparisRepository : IRepository<Siparis>
     // Siparişi bayisi, kalemleri ve her kalemin ürünüyle birlikte getirir (SQL'deki JOIN).
     // Onay sırasında stok kontrolü için ürünlerin de yüklü olması gerekiyor.
     Task<Siparis?> KalemleriyleGetirAsync(int siparisId);
+
+    // İki tarih arasındaki siparişleri kalemleri ve ürünleriyle getirir (raporlar için, salt okunur).
+    // baslangic dahil, bitis HARİÇ: [baslangic, bitis) → Kasım için (1 Kasım, 1 Aralık) verilir.
+    Task<List<Siparis>> KalemleriyleListeleAsync(DateTime baslangic, DateTime bitis);
 }

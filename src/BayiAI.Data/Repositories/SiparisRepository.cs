@@ -17,6 +17,13 @@ public class SiparisRepository : Repository<Siparis>, ISiparisRepository
            .Include(s => s.Kalemler).ThenInclude(k => k.Urun)
            .FirstOrDefaultAsync(s => s.Id == siparisId);
 
+    // Raporlar için: AsNoTracking ile salt okunur, kalemler ve ürünlerle birlikte.
+    public Task<List<Siparis>> KalemleriyleListeleAsync(DateTime baslangic, DateTime bitis) =>
+        Set.AsNoTracking()
+           .Include(s => s.Kalemler).ThenInclude(k => k.Urun)
+           .Where(s => s.SiparisTarihi >= baslangic && s.SiparisTarihi < bitis)
+           .ToListAsync();
+
     public Task<List<Siparis>> DurumaGoreListeleAsync(SiparisDurumu durum) =>
         Set.AsNoTracking()
            .Include(s => s.Bayi)
