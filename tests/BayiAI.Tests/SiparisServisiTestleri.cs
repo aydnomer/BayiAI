@@ -1,0 +1,318 @@
+﻿using BayiAI.Business.Guvenlik;
+using BayiAI.Business.Servisler;
+using BayiAI.Core;
+using BayiAI.Core.Entities;
+using BayiAI.Core.Enums;
+
+namespace BayiAI.Tests;
+
+// SiparisServisi'nin iş kurallarını test eder: iskonto, KDV, risk limiti, stok, durum geçişleri, yetki.
+// Veritabanı yok; her şey bellekteki sahte depolarla çalışır.
+public class SiparisServisiTestleri
+{
+    private readonly SahteRepository<Bayi> _bayiler = new();
+    private readonly SahteRepository<Urun> _urunler = new();
+    private readonly SahteRepository<CariHareket> _cariHareketler = new();
+    private readonly SahteRepository<NumaraSerisi> _seriler = new();
+    private readonly SahteRepository<IslemLog> _loglar = new();
+    private readonly SahteSiparisRepository _siparisler;
+    private readonly OturumBilgisi _oturum = new();
+    private readonly SabitSaat _saat = new(new DateTime(2026, 11, 29, 10, 0, 0));
+    private readonly SiparisServisi _servis;
+
+    // Testlerde sık kullandığımız bayi ve ürün. Her test başında yeniden oluşur.
+    private readonly Bayi _bayi;
+    private readonly Urun _su;
+
+    // Her testten önce çalışır: Sahte veritabanını doldurur ve servisi kurar.
+    public SiparisServisiTestleri()
+    {
+        // Bayi: %10 iskonto, risk limiti 0 (yani limit yok). Testler gerektiğinde limiti değiştirir.
+        _bayi = TestYardimci.IdVer(new Bayi
+        {
+            BayiKodu = "BAY001", Unvan = "Ak Ticaret", VergiNo = "1111111111", BolgeId = 1,
+            IskontoOrani = 10, RiskLimiti = 0
+        }, 1);
+        _bayiler.Kayitlar.Add(_bayi);
+
+        // Ürün: 100 TL, KDV %20, stokta 50 adet.
+        _su = TestYardimci.IdVer(new Urun { UrunKodu = "SU-05", Ad = "Su 5 L", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, 1);
+        _su.StokGir(50);
+        _urunler.Kayitlar.Add(_su);
+
+        // Satışa kapalı (pasif) ürün.
+        var pasif = TestYardimci.IdVer(new Urun { UrunKodu = "ESKI-01", Ad = "Eski Ürün", ListeFiyati = 50, KategoriId = 1, AktifMi = false }, 2);
+        _urunler.Kayitlar.Add(pasif);
+
+        // Sipariş numara serisi: SIP2026000001, SIP2026000002...
+        _seriler.Kayitlar.Add(new NumaraSerisi { Kod = NumaraServisi.Siparis, Onek = "SIP", Yil = 2026, Uzunluk = 6 });
+
+        // Admin olarak giriş yapmış sayıyoruz (Admin'in her yetkisi var).
+        GirisYap(KullaniciRolu.Admin);
+
+        _siparisler = new SahteSiparisRepository(_bayiler);
+        var log = new IslemLogServisi(_loglar, _oturum, _saat);
+        var numara = new NumaraServisi(_seriler, _saat);
+        _servis = new SiparisServisi(_siparisler, _bayiler, _urunler, _cariHareketler, numara, log, _oturum, _saat);
+    }
+
+    // Verilen rolle oturum açar. Yetki testlerinde rolü değiştirmek için kullanıyoruz.
+    private void GirisYap(KullaniciRolu rol)
+    {
+        var kullanici = TestYardimci.IdVer(new Kullanici { AdSoyad = "Test Kullanıcı", KullaniciAdi = "test", Rol = rol }, 1);
+        _oturum.Baslat(kullanici, _saat.GetUtcNow().DateTime);
+    }
+
+    // Kısa yol: Bayiye "miktar" adet su siparişi oluşturur.
+    private Task<IslemSonucu<Siparis>> SuSiparisiVer(int miktar) =>
+        _servis.OlusturAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(_su.Id, miktar) });
+
+    // ---------- OLUŞTURMA ----------
+
+    [Fact]
+    public async Task Olustur_IskontoVeKdvDogruHesaplanir()
+    {
+        // 2 adet x 100 TL = 200 TL. %10 iskonto → 180 TL. KDV %20 → 36 TL. Genel toplam 216 TL.
+        var sonuc = await SuSiparisiVer(2);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        var s = sonuc.Veri!;
+        Assert.Equal(180m, s.AraToplam);
+        Assert.Equal(20m, s.IskontoTutari);
+        Assert.Equal(36m, s.KdvTutari);
+        Assert.Equal(216m, s.GenelToplam);
+        Assert.Equal("SIP2026000001", s.SiparisNo);
+        Assert.Equal(SiparisDurumu.Beklemede, s.Durum);
+        Assert.Single(_siparisler.Kayitlar);   // Sipariş kaydedildi
+        Assert.Single(_loglar.Kayitlar);       // İşlem loglandı
+    }
+
+    [Fact]
+    public async Task Olustur_StokDusmez()
+    {
+        // Stok siparişte değil, sevkiyatta düşer.
+        await SuSiparisiVer(10);
+
+        Assert.Equal(50, _su.StokMiktari);
+    }
+
+    [Fact]
+    public async Task PasifBayiye_SiparisGirilemez()
+    {
+        _bayi.AktifMi = false;
+
+        var sonuc = await SuSiparisiVer(1);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("pasif", sonuc.Mesaj);
+        Assert.Empty(_siparisler.Kayitlar);
+    }
+
+    [Fact]
+    public async Task PasifUrun_SipariseEklenemez()
+    {
+        var sonuc = await _servis.OlusturAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(2, 1) });
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("satışa kapalı", sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task KalemsizSiparis_Olusturulamaz()
+    {
+        var sonuc = await _servis.OlusturAsync(_bayi.Id, new List<SiparisKalemGirdi>());
+
+        Assert.False(sonuc.Basarili);
+        Assert.Empty(_siparisler.Kayitlar);
+    }
+
+    [Fact]
+    public async Task SifirMiktar_Reddedilir()
+    {
+        // Miktar kontrolü Siparis.KalemEkle içinde; servis hatayı yakalayıp mesaja çevirmeli.
+        var sonuc = await SuSiparisiVer(0);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("Miktar", sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task DepoPersoneli_SiparisGiremez()
+    {
+        GirisYap(KullaniciRolu.Depo);   // Depo rolünde SiparisGir yetkisi yok
+
+        var sonuc = await SuSiparisiVer(1);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("yetkiniz yok", sonuc.Mesaj);
+    }
+
+    // ---------- RİSK LİMİTİ ----------
+
+    [Fact]
+    public async Task RiskLimitiAsilirsa_SiparisReddedilir_VeNumaraHarcanmaz()
+    {
+        // Limit 1000 TL, bayinin 900 TL borcu var. Yeni sipariş 216 TL → toplam 1116 TL > 1000 TL.
+        _bayi.RiskLimiti = 1000;
+        _cariHareketler.Kayitlar.Add(new CariHareket(_bayi.Id, CariIslemTipi.Fatura, borc: 900, alacak: 0));
+
+        var sonuc = await SuSiparisiVer(2);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("risk limitini", sonuc.Mesaj);
+        Assert.Empty(_siparisler.Kayitlar);
+        Assert.Equal(0, _seriler.Kayitlar[0].SonNumara);   // Reddedilen sipariş numara harcamadı
+    }
+
+    [Fact]
+    public async Task Tahsilat_BorcuAzaltir_SiparisKabulEdilir()
+    {
+        // 900 TL borç, 500 TL tahsilat → bakiye 400 TL. 400 + 216 = 616 TL < 1000 TL.
+        _bayi.RiskLimiti = 1000;
+        _cariHareketler.Kayitlar.Add(new CariHareket(_bayi.Id, CariIslemTipi.Fatura, borc: 900, alacak: 0));
+        _cariHareketler.Kayitlar.Add(new CariHareket(_bayi.Id, CariIslemTipi.Tahsilat, borc: 0, alacak: 500));
+
+        var sonuc = await SuSiparisiVer(2);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task AcikSiparisler_RiskeDahilEdilir()
+    {
+        // Limit 400 TL. İlk sipariş 216 TL geçer. İkinci 216 TL ile toplam 432 TL olur → reddedilir.
+        _bayi.RiskLimiti = 400;
+
+        var ilk = await SuSiparisiVer(2);
+        var ikinci = await _servis.OlusturAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(_su.Id, 2) });
+
+        Assert.True(ilk.Basarili, ilk.Mesaj);
+        Assert.False(ikinci.Basarili);
+    }
+
+    [Fact]
+    public async Task IptalEdilenSiparis_RiskeSayilmaz()
+    {
+        _bayi.RiskLimiti = 400;
+        var ilk = await SuSiparisiVer(2);
+        await _servis.IptalEtAsync(ilk.Veri!.Id);
+
+        var ikinci = await SuSiparisiVer(2);
+
+        Assert.True(ikinci.Basarili, ikinci.Mesaj);
+    }
+
+    [Fact]
+    public async Task RiskLimitiSifirsa_KontrolYapilmaz()
+    {
+        // Limit 0 = limitsiz. Borç ne kadar büyük olursa olsun sipariş girilir.
+        _cariHareketler.Kayitlar.Add(new CariHareket(_bayi.Id, CariIslemTipi.Fatura, borc: 1_000_000, alacak: 0));
+
+        var sonuc = await SuSiparisiVer(2);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+    }
+
+    // ---------- ONAY ----------
+
+    [Fact]
+    public async Task Onayla_StokYeterliyse_DurumOnaylandiOlur()
+    {
+        var s = (await SuSiparisiVer(10)).Veri!;
+
+        var sonuc = await _servis.OnaylaAsync(s.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(SiparisDurumu.Onaylandi, s.Durum);
+        Assert.Equal(50, _su.StokMiktari);   // Onayda da stok düşmez
+    }
+
+    [Fact]
+    public async Task Onayla_StokYetersizse_Reddedilir()
+    {
+        var s = (await SuSiparisiVer(10)).Veri!;
+        _su.StokDus(45);   // Sipariş girildikten sonra stok 5'e düştü
+
+        var sonuc = await _servis.OnaylaAsync(s.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("stok yetersiz", sonuc.Mesaj);
+        Assert.Equal(SiparisDurumu.Beklemede, s.Durum);
+    }
+
+    [Fact]
+    public async Task Onayla_SiparisinKendisiRiskteIkiKezSayilmaz()
+    {
+        // Limit 300 TL, sipariş 216 TL. Kendisi iki kez sayılsaydı 432 TL olup reddedilirdi.
+        _bayi.RiskLimiti = 300;
+        var s = (await SuSiparisiVer(2)).Veri!;
+
+        var sonuc = await _servis.OnaylaAsync(s.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task OnaylanmisSiparis_TekrarOnaylanamaz()
+    {
+        var s = (await SuSiparisiVer(1)).Veri!;
+        await _servis.OnaylaAsync(s.Id);
+
+        var sonuc = await _servis.OnaylaAsync(s.Id);
+
+        Assert.False(sonuc.Basarili);
+    }
+
+    [Fact]
+    public async Task SatisPersoneli_SiparisOnaylayamaz()
+    {
+        var s = (await SuSiparisiVer(1)).Veri!;
+        GirisYap(KullaniciRolu.Satis);   // Satış sipariş girer ama onaylayamaz
+
+        var sonuc = await _servis.OnaylaAsync(s.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(SiparisDurumu.Beklemede, s.Durum);
+    }
+
+    // ---------- İPTAL ----------
+
+    [Fact]
+    public async Task BeklemedekiSiparis_IptalEdilebilir()
+    {
+        var s = (await SuSiparisiVer(1)).Veri!;
+
+        var sonuc = await _servis.IptalEtAsync(s.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(SiparisDurumu.Iptal, s.Durum);
+    }
+
+    [Fact]
+    public async Task SevkEdilmisSiparis_IptalEdilemez()
+    {
+        var s = (await SuSiparisiVer(1)).Veri!;
+        s.DurumDegistir(SiparisDurumu.Onaylandi);
+        s.DurumDegistir(SiparisDurumu.SevkEdildi);
+
+        var sonuc = await _servis.IptalEtAsync(s.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(SiparisDurumu.SevkEdildi, s.Durum);
+    }
+
+    // ---------- LİSTELEME ----------
+
+    [Fact]
+    public async Task Listele_DurumaGoreFiltreler()
+    {
+        var s1 = (await SuSiparisiVer(1)).Veri!;
+        await SuSiparisiVer(2);
+        await _servis.OnaylaAsync(s1.Id);
+
+        var sonuc = await _servis.ListeleAsync(SiparisDurumu.Beklemede);
+
+        Assert.True(sonuc.Basarili);
+        Assert.Single(sonuc.Veri!);
+    }
+}

@@ -31,6 +31,10 @@ public class SahteRepository<T> : IRepository<T> where T : BaseEntity
 
     public Task EkleAsync(T entity)
     {
+        // Gerçek veritabanı yeni kayda otomatik Id verir (IDENTITY). Sahte depoda bunu biz taklit ediyoruz:
+        // Id'si 0 olan kayda "en büyük Id + 1" veriyoruz.
+        if (entity.Id == 0)
+            TestYardimci.IdVer(entity, Kayitlar.Count == 0 ? 1 : Kayitlar.Max(x => x.Id) + 1);
         Kayitlar.Add(entity);
         return Task.CompletedTask;   // "İş bitti" anlamında boş görev
     }
@@ -63,4 +67,37 @@ public class SabitSaat : TimeProvider
 
     // Saati ileri al.
     public void Ilerlet(TimeSpan sure) => _simdi = _simdi.Add(sure);
+}
+
+// SAHTE SİPARİŞ DEPOSU: SahteRepository<Siparis>'in her şeyini miras alır,
+// üstüne ISiparisRepository'nin istediği KalemleriyleGetirAsync metodunu ekler.
+public class SahteSiparisRepository : SahteRepository<Siparis>, ISiparisRepository
+{
+    // Gerçek depo bayiyi Include ile JOIN yaparak getirir. Sahtede bayiyi bayi listesinden biz buluruz.
+    private readonly SahteRepository<Bayi> _bayiler;
+
+    public SahteSiparisRepository(SahteRepository<Bayi> bayiler) => _bayiler = bayiler;
+
+    public Task<Siparis?> KalemleriyleGetirAsync(int siparisId)
+    {
+        var siparis = Kayitlar.FirstOrDefault(x => x.Id == siparisId);
+        // Sipariş bulunduysa Bayi alanını doldur. Kalemlerin Urun alanı zaten KalemEkle sırasında dolduruldu.
+        if (siparis != null)
+            siparis.Bayi = _bayiler.Kayitlar.FirstOrDefault(b => b.Id == siparis.BayiId);
+        return Task.FromResult(siparis);
+    }
+}
+
+// Testlerde ortak kullanılan küçük yardımcı metotlar.
+// static class: Nesnesi oluşturulmaz, metotları doğrudan TestYardimci.IdVer(...) diye çağrılır.
+public static class TestYardimci
+{
+    // BaseEntity'de Id "protected set": Dışarıdan atanamaz (normalde veritabanı verir).
+    // Testte Id lazım olduğu için Reflection ile (sınıfın özelliğine çalışma anında erişerek) atıyoruz.
+    // Bu yöntem SADECE testlerde kullanılır, gerçek kodda kullanılmaz.
+    public static T IdVer<T>(T entity, int id) where T : BaseEntity
+    {
+        typeof(BaseEntity).GetProperty(nameof(BaseEntity.Id))!.SetValue(entity, id);
+        return entity;   // Zincirleme kullanım için nesneyi geri döndürür: var b = IdVer(new Bayi{...}, 1);
+    }
 }
