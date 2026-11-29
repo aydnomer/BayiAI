@@ -53,9 +53,8 @@ Veritabanı 15 tablodan oluşur. Tablo yapısı ve ilişkiler için `database/01
 2. Visual Studio 2026'da `BayiAI.slnx` dosyasını açın.
 3. DevExpress'in kurulu olduğundan emin olun (30 günlük deneme sürümü yeterlidir).
 4. `src/BayiAI.UI/appsettings.example.json` dosyasını aynı klasöre `appsettings.json` adıyla kopyalayın ve kendi bağlantı dizenizi ve yapay zeka API anahtarınızı yazın.
-5. Package Manager Console'da (Tools → NuGet Package Manager → Package Manager Console) veritabanını oluşturun:
+5. Package Manager Console'da (Tools → NuGet Package Manager → Package Manager Console) veritabanını oluşturun. Migration dosyaları depoda hazır olduğu için `Add-Migration` gerekmez:
    ```
-   Add-Migration IlkKurulum -Project BayiAI.Data -StartupProject BayiAI.Data
    Update-Database -Project BayiAI.Data -StartupProject BayiAI.Data
    ```
 6. İsterseniz `database/02_ornek_veri.sql` ile örnek veri yükleyin.
