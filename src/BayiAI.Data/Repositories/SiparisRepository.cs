@@ -1,10 +1,13 @@
 using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
+using BayiAI.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace BayiAI.Data.Repositories;
 
-public class SiparisRepository : Repository<Siparis>
+// Repository<Siparis>: Genel depo kodunu miras alır.
+// ISiparisRepository: Core'daki arayüzü uygular, böylece Business katmanı bu sınıfı arayüz üzerinden kullanır.
+public class SiparisRepository : Repository<Siparis>, ISiparisRepository
 {
     public SiparisRepository(BayiDbContext db) : base(db) { }
 
