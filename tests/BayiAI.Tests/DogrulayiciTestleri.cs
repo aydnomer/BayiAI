@@ -29,4 +29,14 @@ public class DogrulayiciTestleri
     [InlineData("0216 000 00 01", true)]  // boşluklar sayılmaz, 11 rakam
     [InlineData("123", false)]
     public void Telefon(string telefon, bool beklenen) => Assert.Equal(beklenen, Dogrulayici.TelefonGecerliMi(telefon));
+
+    [Theory]
+    [InlineData("TR330006100519786457841326", true)]       // geçerli örnek IBAN
+    [InlineData("TR33 0006 1005 1978 6457 8413 26", true)] // boşluklu yazım da kabul
+    [InlineData("tr330006100519786457841326", true)]       // küçük harf de kabul
+    [InlineData("TR330006100519786457841327", false)]      // son hane yanlış
+    [InlineData("TR3300061005", false)]                     // eksik hane
+    [InlineData("DE89370400440532013000", false)]          // Türkiye IBAN'ı değil
+    [InlineData(null, false)]
+    public void Iban(string? iban, bool beklenen) => Assert.Equal(beklenen, Dogrulayici.IbanGecerliMi(iban));
 }

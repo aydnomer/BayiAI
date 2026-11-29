@@ -76,4 +76,39 @@ public static class Dogrulayici
         int haneSayisi = telefon.Count(char.IsDigit);   // Kaç tane rakam var?
         return haneSayisi is 10 or 11;                    // 10 veya 11 ise geçerli (pattern matching)
     }
+
+    // Türkiye IBAN'ı geçerli mi? Biçim: TR + 2 kontrol hanesi + 22 rakam = toplam 26 karakter.
+    // Boşluklu yazılabilir: "TR33 0006 1005 1978 6457 8413 26".
+    // Kontrol: Uluslararası "mod 97" algoritması. Tek rakamı yanlış yazılan IBAN bu kontrolden geçemez.
+    public static bool IbanGecerliMi(string? iban)
+    {
+        if (string.IsNullOrWhiteSpace(iban)) return false;
+
+        // Boşlukları at, büyük harfe çevir.
+        string temiz = iban.Replace(" ", "").ToUpperInvariant();
+        if (temiz.Length != 26 || !temiz.StartsWith("TR") || !temiz[2..].All(char.IsDigit)) return false;
+
+        // Kural: İlk 4 karakteri sona taşı. Harfleri sayıya çevir (A=10, B=11 ... T=29, R=27).
+        // [4..] : 4. karakterden sonuna kadar. [..4] : baştan 4. karaktere kadar (C# aralık söz dizimi).
+        string yeniden = temiz[4..] + temiz[..4];
+
+        // Ortaya 28 haneli dev bir sayı çıkar, int'e sığmaz. Bu yüzden basamak basamak mod 97 alıyoruz:
+        // Her adımda "kalan * 10 + yeni rakam" yapıp tekrar mod 97 alırız. Sonuç aynıdır.
+        int kalan = 0;
+        foreach (char c in yeniden)
+        {
+            if (char.IsDigit(c))
+            {
+                kalan = (kalan * 10 + (c - '0')) % 97;
+            }
+            else
+            {
+                int harf = c - 'A' + 10;            // T → 29, R → 27 (iki haneli)
+                kalan = (kalan * 100 + harf) % 97;  // İki haneli olduğu için 100 ile çarp
+            }
+        }
+
+        // Geçerli IBAN'da kalan her zaman 1 çıkar.
+        return kalan == 1;
+    }
 }
