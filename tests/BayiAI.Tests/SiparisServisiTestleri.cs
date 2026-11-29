@@ -3,6 +3,7 @@ using BayiAI.Business.Servisler;
 using BayiAI.Core;
 using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
+using BayiAI.Core.Interfaces;
 
 namespace BayiAI.Tests;
 
@@ -13,6 +14,7 @@ public class SiparisServisiTestleri
     private readonly SahteRepository<Bayi> _bayiler = new();
     private readonly SahteRepository<Urun> _urunler = new();
     private readonly SahteRepository<CariHareket> _cariHareketler = new();
+    private readonly SahteRepository<Fatura> _faturalar = new();
     private readonly SahteRepository<NumaraSerisi> _seriler = new();
     private readonly SahteRepository<IslemLog> _loglar = new();
     private readonly SahteSiparisRepository _siparisler;
@@ -53,7 +55,7 @@ public class SiparisServisiTestleri
         _siparisler = new SahteSiparisRepository(_bayiler);
         var log = new IslemLogServisi(_loglar, _oturum, _saat);
         var numara = new NumaraServisi(_seriler, _saat);
-        _servis = new SiparisServisi(_siparisler, _bayiler, _urunler, _cariHareketler, numara, log, _oturum, _saat);
+        _servis = new SiparisServisi(_siparisler, _bayiler, _urunler, _cariHareketler, _faturalar, numara, log, _oturum, _saat);
     }
 
     // Verilen rolle oturum açar. Yetki testlerinde rolü değiştirmek için kullanıyoruz.
@@ -211,6 +213,38 @@ public class SiparisServisiTestleri
         var sonuc = await SuSiparisiVer(2);
 
         Assert.True(sonuc.Basarili, sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task SevkEdilipFaturalanmamisSiparis_RiskeDahilEdilir()
+    {
+        // Limit 400 TL. İlk sipariş (216 TL) sevk edildi ama faturası yok → hâlâ risk sayılır.
+        _bayi.RiskLimiti = 400;
+        var ilk = (await SuSiparisiVer(2)).Veri!;
+        ilk.DurumDegistir(SiparisDurumu.Onaylandi);
+        ilk.DurumDegistir(SiparisDurumu.SevkEdildi);
+
+        var ikinci = await SuSiparisiVer(2);   // 216 + 216 = 432 TL > 400 TL
+
+        Assert.False(ikinci.Basarili);
+    }
+
+    [Fact]
+    public async Task FaturalanmisSiparis_IkiKezSayilmaz()
+    {
+        // Limit 500 TL. İlk sipariş (216 TL) sevk edildi ve faturası kesildi → cari bakiyede 216 TL borç var.
+        // Sipariş de ayrıca sayılsaydı 216 + 216 + 216 = 648 TL olurdu. Doğrusu 216 + 216 = 432 TL < 500 TL.
+        _bayi.RiskLimiti = 500;
+        var ilk = (await SuSiparisiVer(2)).Veri!;
+        ilk.DurumDegistir(SiparisDurumu.Onaylandi);
+        ilk.DurumDegistir(SiparisDurumu.SevkEdildi);
+        var fatura = Fatura.SiparistenOlustur(ilk, "FTR2026000001", 30);
+        await _faturalar.EkleAsync(fatura);
+        _cariHareketler.Kayitlar.Add(new FaturaIslemi(fatura).HareketOlustur());
+
+        var ikinci = await SuSiparisiVer(2);
+
+        Assert.True(ikinci.Basarili, ikinci.Mesaj);
     }
 
     // ---------- ONAY ----------

@@ -84,7 +84,8 @@ public class CariHareket : BaseEntity
 {
     private CariHareket() { } // EF Core için
 
-    public CariHareket(int bayiId, CariIslemTipi islemTipi, decimal borc, decimal alacak, string? aciklama = null)
+    // tarih: Verilmezse şu an. (Testlerde ve geçmiş tarihli kayıtlarda tarihi biz verebilelim diye.)
+    public CariHareket(int bayiId, CariIslemTipi islemTipi, decimal borc, decimal alacak, string? aciklama = null, DateTime? tarih = null)
     {
         if (borc < 0 || alacak < 0 || (borc == 0 && alacak == 0))
             throw new IsKuraliException("Cari harekette borç veya alacaktan biri pozitif olmalı.");
@@ -94,7 +95,7 @@ public class CariHareket : BaseEntity
         Borc = borc;
         Alacak = alacak;
         Aciklama = aciklama;
-        Tarih = DateTime.Now;
+        Tarih = tarih ?? DateTime.Now;
     }
 
     public int BayiId { get; private set; }

@@ -24,11 +24,13 @@ public class SiparisServisi : ServisBase
     private readonly IRepository<Bayi> _bayiler;
     private readonly IRepository<Urun> _urunler;
     private readonly IRepository<CariHareket> _cariHareketler;   // Bayinin borcunu hesaplamak için
+    private readonly IRepository<Fatura> _faturalar;              // Hangi siparişin faturası kesilmiş, bilmek için
     private readonly NumaraServisi _numara;
     private readonly IslemLogServisi _log;
 
     public SiparisServisi(ISiparisRepository siparisler, IRepository<Bayi> bayiler, IRepository<Urun> urunler,
-                          IRepository<CariHareket> cariHareketler, NumaraServisi numara, IslemLogServisi log,
+                          IRepository<CariHareket> cariHareketler, IRepository<Fatura> faturalar,
+                          NumaraServisi numara, IslemLogServisi log,
                           OturumBilgisi oturum, TimeProvider? saat = null)
         : base(oturum, saat)
     {
@@ -36,6 +38,7 @@ public class SiparisServisi : ServisBase
         _bayiler = bayiler;
         _urunler = urunler;
         _cariHareketler = cariHareketler;
+        _faturalar = faturalar;
         _numara = numara;
         _log = log;
     }
@@ -168,7 +171,11 @@ public class SiparisServisi : ServisBase
     }
 
     // RİSK KONTROLÜ
-    // Bayinin toplam riski = cari bakiyesi (faturalanmış borcu) + henüz faturalanmamış açık siparişleri + yeni tutar.
+    // Bayinin toplam riski = cari bakiyesi + faturası henüz kesilmemiş siparişleri + yeni tutar.
+    //  - Cari bakiye: Faturası kesilmiş borçlar eksi tahsilatlar (CariHareket tablosu).
+    //  - Faturasız siparişler: Beklemede, Onaylandı ve faturası kesilmemiş SevkEdildi/TeslimEdildi siparişler.
+    //    Faturası kesilen sipariş zaten cari bakiyede olduğu için tekrar sayılmaz (çift sayım olmaz).
+    //  - İptal edilen siparişler hiç sayılmaz.
     // Risk limiti 0 ise "limit tanımlanmamış" kabul edilir ve kontrol yapılmaz.
     // private: Sadece bu sınıfın içinden çağrılır, ekran bu metodu göremez.
     private async Task RiskKontrolAsync(Bayi bayi, decimal yeniTutar, int haricSiparisId)
@@ -179,10 +186,17 @@ public class SiparisServisi : ServisBase
         var hareketler = await _cariHareketler.ListeleAsync(x => x.BayiId == bayi.Id);
         decimal bakiye = hareketler.Sum(x => x.Borc - x.Alacak);
 
-        // Açık siparişler: Beklemede veya Onaylandı durumundakiler (henüz faturası kesilmemiş olanlar).
-        var acikSiparisler = await _siparisler.ListeleAsync(x => x.BayiId == bayi.Id && x.Id != haricSiparisId &&
-            (x.Durum == SiparisDurumu.Beklemede || x.Durum == SiparisDurumu.Onaylandi));
-        decimal acikToplam = acikSiparisler.Sum(x => x.GenelToplam);
+        // Bu bayinin faturası kesilmiş siparişlerinin Id'leri.
+        // HashSet: "Bu Id listede var mı?" sorusunu çok hızlı cevaplar.
+        var faturalar = await _faturalar.ListeleAsync(x => x.BayiId == bayi.Id);
+        var faturaliSiparisIdleri = faturalar.Select(x => x.SiparisId).ToHashSet();
+
+        // Bayinin iptal olmayan diğer siparişleri. (haricSiparisId: Onayda siparişin kendisini iki kez saymamak için.)
+        var siparisler = await _siparisler.ListeleAsync(x => x.BayiId == bayi.Id && x.Id != haricSiparisId &&
+                                                            x.Durum != SiparisDurumu.Iptal);
+
+        // Bunlardan faturası kesilmemiş olanların toplamı. !Contains: "listede YOKSA" demek.
+        decimal acikToplam = siparisler.Where(x => !faturaliSiparisIdleri.Contains(x.Id)).Sum(x => x.GenelToplam);
 
         decimal toplamRisk = bakiye + acikToplam + yeniTutar;
         if (toplamRisk > bayi.RiskLimiti)
