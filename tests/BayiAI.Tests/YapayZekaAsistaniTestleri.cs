@@ -187,4 +187,53 @@ public class YapayZekaAsistaniTestleri
         Assert.Equal(0, _ai.SoruSayisi);
         Assert.Empty(_aiIslemleri.Kayitlar);
     }
+
+    // ---------- SERBEST SORU ----------
+
+    [Fact]
+    public async Task SoruSor_SoruVeOzetVerilerGonderilir()
+    {
+        _ai.Cevap = "Bu ay en çok Su 5 L sattı.";
+        SiparisEkle(new DateTime(2026, 11, 10), _su, 10);
+
+        var sonuc = await _asistan.SoruSorAsync("  Bu ay en çok hangi ürün sattı?  ");
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal("Bu ay en çok Su 5 L sattı.", sonuc.Veri);
+        Assert.Contains("KULLANICININ SORUSU: Bu ay en çok hangi ürün sattı?", _ai.SonMesaj);
+        Assert.Contains("SU-05 Su 5 L: 10 adet", _ai.SonMesaj);
+        Assert.Contains("Ak Ticaret", _ai.SonMesaj);
+        Assert.Equal(AiIslemTipi.DogalDilSorgu, Assert.Single(_aiIslemleri.Kayitlar).IslemTipi);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("    ")]
+    public async Task BosSoru_YapayZekayaGonderilmez(string soru)
+    {
+        var sonuc = await _asistan.SoruSorAsync(soru);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SoruSayisi);
+    }
+
+    [Fact]
+    public async Task CokUzunSoru_Reddedilir()
+    {
+        var sonuc = await _asistan.SoruSorAsync(new string('a', YapayZekaAsistani.MaksSoruUzunlugu + 1));
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SoruSayisi);
+    }
+
+    [Fact]
+    public async Task DepoKullanicisi_SoruSoramaz()
+    {
+        GirisYap(KullaniciRolu.Depo);
+
+        var sonuc = await _asistan.SoruSorAsync("Kaç siparişimiz var?");
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SoruSayisi);
+    }
 }
