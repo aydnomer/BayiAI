@@ -1,0 +1,193 @@
+﻿using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using BayiAI.Business.Guvenlik;
+using BayiAI.Business.Servisler;
+using BayiAI.Core;
+using BayiAI.Core.Entities;
+using BayiAI.Core.Enums;
+using BayiAI.Core.Interfaces;
+
+namespace BayiAI.Business.YapayZeka;
+
+// Yapay zeka özellikleri: Bayi risk yorumu ve sipariş tahmini.
+// Akış: 1) Veritabanından veriyi topla  2) Okunur bir metne çevir  3) Yapay zekaya sor
+//       4) Soruyu ve cevabı AiIslem tablosuna kaydet  5) Cevabı ekrana döndür.
+// Neden kaydediyoruz? Kim, ne zaman, ne sordu, ne cevap aldı, kaç saniye sürdü: Sonradan kontrol edebilmek için.
+public class YapayZekaAsistani : ServisBase
+{
+    // Kaç aylık geçmişe bakılsın? (İçinde bulunduğumuz ay dahil.)
+    private const int AySayisi = 6;
+
+    // Para ve ay adlarını Türkçe biçimde yazmak için: 2.000,00 TL, "Kas 2026".
+    private static readonly CultureInfo Tr = new("tr-TR");
+
+    private readonly IYapayZekaServisi _ai;
+    private readonly RaporServisi _rapor;
+    private readonly ISiparisRepository _siparisler;
+    private readonly IRepository<Bayi> _bayiler;
+    private readonly IRepository<AiIslem> _aiIslemleri;
+
+    public YapayZekaAsistani(IYapayZekaServisi ai, RaporServisi rapor, ISiparisRepository siparisler,
+                             IRepository<Bayi> bayiler, IRepository<AiIslem> aiIslemleri,
+                             OturumBilgisi oturum, TimeProvider? saat = null)
+        : base(oturum, saat)
+    {
+        _ai = ai;
+        _rapor = rapor;
+        _siparisler = siparisler;
+        _bayiler = bayiler;
+        _aiIslemleri = aiIslemleri;
+    }
+
+    // ---------- 1) BAYİ RİSK YORUMU ----------
+    // Bayinin bakiyesi, risk limiti, vadesi geçen borcu ve son 6 ayın sipariş toplamları yapay zekaya verilir.
+    // Yapay zeka "Bu bayiye mal vermeye devam edilir mi?" sorusuna kısa bir yorum yazar.
+    public async Task<IslemSonucu<string>> RiskYorumuAsync(int bayiId)
+    {
+        if (YetkiHatasi(Yetki.YapayZeka) is string yetkiHatasi) return IslemSonucu<string>.Hata(yetkiHatasi);
+
+        var bayi = await _bayiler.GetirAsync(bayiId);
+        if (bayi is null) return IslemSonucu<string>.Hata("Bayi bulunamadı.");
+
+        // Bakiye ve vadesi geçen tutarı rapor servisi zaten hesaplıyor (FIFO). Aynı hesabı tekrar yazmıyoruz.
+        var riskler = await _rapor.BayiRiskListesiAsync();
+        if (!riskler.Basarili) return IslemSonucu<string>.Hata(riskler.Mesaj);
+        var risk = riskler.Veri!.FirstOrDefault(x => x.BayiId == bayiId);
+        if (risk is null) return IslemSonucu<string>.Hata("Bayinin risk bilgisi hesaplanamadı.");
+
+        DateTime ilkAy = IlkAyinBasi();
+        var siparisler = await _siparisler.ListeleAsync(x => x.BayiId == bayiId && x.SiparisTarihi >= ilkAy &&
+                                                            x.Durum != SiparisDurumu.Iptal);
+
+        // Yapay zekaya gidecek veri metni. StringBuilder: Çok parçalı metni verimli birleştirir.
+        var sb = new StringBuilder();
+        sb.AppendLine($"Bayi: {bayi.Unvan} ({bayi.BayiKodu})");
+        sb.AppendLine($"Güncel bakiye (bize borcu): {TL(risk.Bakiye)}");
+        sb.AppendLine($"Risk limiti: {(bayi.RiskLimiti > 0 ? TL(bayi.RiskLimiti) : "limitsiz")}");
+        if (risk.DolulukYuzde is decimal doluluk) sb.AppendLine($"Limit doluluğu: %{doluluk.ToString("0.#", Tr)}");
+        sb.AppendLine($"Vadesi geçmiş borç: {TL(risk.VadesiGecen)}");
+        sb.AppendLine($"İskonto oranı: %{bayi.IskontoOrani.ToString("0.##", Tr)}");
+        sb.AppendLine($"Son {AySayisi} ayın sipariş toplamları (KDV dahil, iptaller hariç):");
+        foreach (var ay in Aylar(ilkAy))
+        {
+            var ayinSiparisleri = siparisler.Where(s => s.SiparisTarihi >= ay && s.SiparisTarihi < ay.AddMonths(1)).ToList();
+            sb.AppendLine($"- {AyAdi(ay)}: {ayinSiparisleri.Count} sipariş, {TL(ayinSiparisleri.Sum(s => s.GenelToplam))}");
+        }
+
+        const string talimat =
+            "Sen bir toptan satış firmasında çalışan finans ve risk asistanısın. Türkçe yaz. " +
+            "Sana bir bayinin cari ve sipariş verileri verilecek. En fazla 5 kısa madde halinde riskini yorumla: " +
+            "borç durumu, limit doluluğu, vadesi geçen borç ve sipariş eğilimi. " +
+            "Sadece verilen rakamlara dayan, rakam uydurma. " +
+            "En sonda 'Risk seviyesi: Düşük / Orta / Yüksek' ve 'Öneri:' ile başlayan tek cümlelik bir öneri yaz.";
+
+        return await SorVeKaydetAsync(AiIslemTipi.RiskYorumu, talimat, sb.ToString());
+    }
+
+    // ---------- 2) SİPARİŞ TAHMİNİ ----------
+    // Bayinin son 6 ayda hangi üründen ayda kaç adet aldığı yapay zekaya verilir.
+    // Yapay zeka önümüzdeki ay için ürün ürün sipariş miktarı önerir. Satışçı bayiyi ararken bu listeyi kullanır.
+    public async Task<IslemSonucu<string>> SiparisTahminiAsync(int bayiId)
+    {
+        if (YetkiHatasi(Yetki.YapayZeka) is string yetkiHatasi) return IslemSonucu<string>.Hata(yetkiHatasi);
+
+        var bayi = await _bayiler.GetirAsync(bayiId);
+        if (bayi is null) return IslemSonucu<string>.Hata("Bayi bulunamadı.");
+
+        DateTime ilkAy = IlkAyinBasi();
+        DateTime sonrakiAy = ilkAy.AddMonths(AySayisi);   // İçinde bulunduğumuz ayın bitişi
+
+        // Kalemleriyle birlikte getir (hangi üründen kaç adet). Bu bayinin, iptal edilmemiş siparişleri.
+        var siparisler = (await _siparisler.KalemleriyleListeleAsync(ilkAy, sonrakiAy))
+            .Where(s => s.BayiId == bayiId && s.Durum != SiparisDurumu.Iptal)
+            .ToList();
+
+        // Veri yoksa yapay zekaya boşuna sorma (hem para hem zaman). Uydurma tahmin de üretmesin.
+        if (siparisler.Count == 0)
+            return IslemSonucu<string>.Hata($"Bu bayinin son {AySayisi} ayda siparişi yok. Tahmin için yeterli veri bulunmuyor.");
+
+        var aylar = Aylar(ilkAy).ToList();
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Bayi: {bayi.Unvan} ({bayi.BayiKodu})");
+        sb.AppendLine($"Bugün: {Simdi.ToString("d MMMM yyyy", Tr)}. Tahmin istenen ay: {AyAdi(sonrakiAy)}.");
+        sb.AppendLine($"Son {AySayisi} ayda ürün bazında aylık sipariş miktarları:");
+
+        // Her siparişin kalemlerini tarihiyle birlikte düz listeye çevir, sonra ürüne göre grupla.
+        var kalemler = siparisler.SelectMany(s => s.Kalemler.Select(k => (s.SiparisTarihi, Kalem: k)));
+        foreach (var urunGrubu in kalemler.GroupBy(x => x.Kalem.UrunId))
+        {
+            var urun = urunGrubu.First().Kalem.Urun;
+            // Her ay için o ayın toplam adedi. Sipariş olmayan ay 0 yazılır (yapay zeka boşluğu da görsün).
+            var aylikMiktarlar = aylar.Select(ay =>
+                $"{AyAdi(ay)}: {urunGrubu.Where(x => x.SiparisTarihi >= ay && x.SiparisTarihi < ay.AddMonths(1)).Sum(x => x.Kalem.Miktar)}");
+
+            sb.AppendLine($"- {urun?.UrunKodu} {urun?.Ad} ({urun?.Birim}) | {string.Join(", ", aylikMiktarlar)} | Depo stoğu: {urun?.StokMiktari}");
+        }
+
+        const string talimat =
+            "Sen bir toptan satış firmasında çalışan satış planlama asistanısın. Türkçe yaz. " +
+            "Sana bir bayinin ürün bazında aylık sipariş geçmişi verilecek. Tahmin istenen ay için her ürüne bir sipariş miktarı öner. " +
+            "Biçim: her ürün için bir satır, 'ÜrünKodu Ürün adı: X adet (çok kısa gerekçe)'. " +
+            "Artış/azalış eğilimini ve mevsimselliği dikkate al. Depo stoğu önerinden azsa satırın sonuna '(stok yetersiz)' ekle. " +
+            "Listede olmayan ürün önerme, rakam uydurma. En sonda en fazla 2 cümlelik genel bir yorum yaz.";
+
+        return await SorVeKaydetAsync(AiIslemTipi.SiparisTahmini, talimat, sb.ToString());
+    }
+
+    // ---------- ORTAK ----------
+
+    // Yapay zekaya sorar, süreyi ölçer, soruyu ve cevabı (ya da hatayı) AiIslem tablosuna yazar.
+    // Hata olursa program çökmez; kullanıcıya anlaşılır bir mesaj döner.
+    private async Task<IslemSonucu<string>> SorVeKaydetAsync(AiIslemTipi tip, string talimat, string mesaj)
+    {
+        // Stopwatch: Kronometre. Cevabın kaç milisaniyede geldiğini ölçer.
+        var kronometre = Stopwatch.StartNew();
+        string? cevap = null;
+        string? hata = null;
+
+        try
+        {
+            cevap = await _ai.SorAsync(talimat, mesaj);
+        }
+        // HttpRequestException: İnternet yok veya sunucuya ulaşılamadı.
+        catch (HttpRequestException)
+        {
+            hata = "Yapay zekaya bağlanılamadı. İnternet bağlantınızı kontrol edin.";
+        }
+        // TaskCanceledException: Cevap çok geç geldi (zaman aşımı).
+        catch (TaskCanceledException)
+        {
+            hata = "Yapay zeka zamanında cevap vermedi. Biraz sonra tekrar deneyin.";
+        }
+        // InvalidOperationException: GeminiServisi'nin kendi anlaşılır hataları (anahtar yok, anahtar yanlış...).
+        catch (InvalidOperationException ex)
+        {
+            hata = ex.Message;
+        }
+        kronometre.Stop();
+
+        await _aiIslemleri.EkleAsync(new AiIslem
+        {
+            KullaniciId = Oturum.KullaniciId,
+            Tarih = Simdi,
+            IslemTipi = tip,
+            Girdi = mesaj,
+            Cikti = cevap ?? $"HATA: {hata}",
+            SureMs = (int)kronometre.ElapsedMilliseconds
+        });
+        await _aiIslemleri.KaydetAsync();
+
+        return cevap is null ? IslemSonucu<string>.Hata(hata!) : IslemSonucu<string>.Basari(cevap);
+    }
+
+    // 6 ay öncesinin ayının ilk günü. Bugün 30 Kasım ise: 1 Haziran (Haz, Tem, Ağu, Eyl, Eki, Kas = 6 ay).
+    private DateTime IlkAyinBasi() => new DateTime(Simdi.Year, Simdi.Month, 1).AddMonths(-(AySayisi - 1));
+
+    // İlk aydan başlayarak 6 ayın başlangıç tarihleri.
+    private static IEnumerable<DateTime> Aylar(DateTime ilkAy) => Enumerable.Range(0, AySayisi).Select(ilkAy.AddMonths);
+
+    private static string AyAdi(DateTime ay) => ay.ToString("MMM yyyy", Tr);   // "Kas 2026"
+    private static string TL(decimal tutar) => tutar.ToString("N2", Tr) + " TL";  // "2.000,00 TL"
+}

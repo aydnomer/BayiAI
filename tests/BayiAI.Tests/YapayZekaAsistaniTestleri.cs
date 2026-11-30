@@ -1,0 +1,190 @@
+﻿using BayiAI.Business.Guvenlik;
+using BayiAI.Business.Servisler;
+using BayiAI.Business.YapayZeka;
+using BayiAI.Core.Entities;
+using BayiAI.Core.Enums;
+using BayiAI.Core.Interfaces;
+
+namespace BayiAI.Tests;
+
+// SAHTE YAPAY ZEKA: İnternete çıkmaz. Kendisine ne sorulduğunu kaydeder, hazır bir cevap döner.
+// İstenirse hata da fırlatır (internet yok senaryosu için).
+public class SahteYapayZeka : IYapayZekaServisi
+{
+    public string Cevap { get; set; } = "Sahte cevap";
+    public Exception? FirlatilacakHata { get; set; }
+    public int SoruSayisi { get; private set; }
+    public string? SonTalimat { get; private set; }
+    public string? SonMesaj { get; private set; }
+
+    public Task<string> SorAsync(string sistemTalimati, string kullaniciMesaji, CancellationToken iptal = default)
+    {
+        SoruSayisi++;
+        SonTalimat = sistemTalimati;
+        SonMesaj = kullaniciMesaji;
+        if (FirlatilacakHata != null) throw FirlatilacakHata;
+        return Task.FromResult(Cevap);
+    }
+}
+
+// YapayZekaAsistani testleri. Gerçek Gemini yerine sahte yapay zeka kullanılır: Testler internetsiz ve ücretsiz çalışır.
+public class YapayZekaAsistaniTestleri
+{
+    private readonly SahteRepository<Bayi> _bayiler = new();
+    private readonly SahteSiparisRepository _siparisler;
+    private readonly SahteRepository<Urun> _urunler = new();
+    private readonly SahteRepository<Fatura> _faturalar = new();
+    private readonly SahteRepository<CariHareket> _cariHareketler = new();
+    private readonly SahteRepository<AiIslem> _aiIslemleri = new();
+    private readonly OturumBilgisi _oturum = new();
+    private readonly SabitSaat _saat = new(new DateTime(2026, 11, 30, 10, 0, 0));
+    private readonly SahteYapayZeka _ai = new();
+    private readonly YapayZekaAsistani _asistan;
+
+    private readonly Bayi _bayi;
+    private readonly Urun _su;
+    private readonly Urun _cay;
+
+    public YapayZekaAsistaniTestleri()
+    {
+        _bayi = TestYardimci.IdVer(new Bayi { BayiKodu = "BAY001", Unvan = "Ak Ticaret", VergiNo = "1111111111", BolgeId = 1, RiskLimiti = 2000 }, 1);
+        _bayiler.Kayitlar.Add(_bayi);
+
+        _su = TestYardimci.IdVer(new Urun { UrunKodu = "SU-05", Ad = "Su 5 L", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, 1);
+        _su.StokGir(50);
+        _cay = TestYardimci.IdVer(new Urun { UrunKodu = "CAY-1", Ad = "Çay 1 kg", ListeFiyati = 200, KdvOrani = 20, KategoriId = 1 }, 2);
+        _urunler.Kayitlar.AddRange(new[] { _su, _cay });
+
+        GirisYap(KullaniciRolu.Satis);
+
+        _siparisler = new SahteSiparisRepository(_bayiler);
+        var rapor = new RaporServisi(_siparisler, _urunler, _bayiler, _faturalar, _cariHareketler, _oturum, _saat);
+        _asistan = new YapayZekaAsistani(_ai, rapor, _siparisler, _bayiler, _aiIslemleri, _oturum, _saat);
+    }
+
+    private void GirisYap(KullaniciRolu rol) =>
+        _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Test", KullaniciAdi = "test", Rol = rol }, 5), _saat.GetUtcNow().DateTime);
+
+    // Bayiye sipariş ekler. iptal: true ise sipariş iptal edilmiş olur.
+    private void SiparisEkle(DateTime tarih, Urun urun, int miktar, bool iptal = false)
+    {
+        var s = new Siparis { BayiId = _bayi.Id, KullaniciId = 5, SiparisNo = "SIP", SiparisTarihi = tarih };
+        s.KalemEkle(urun, miktar, 0);
+        if (iptal) s.DurumDegistir(SiparisDurumu.Iptal);
+        _siparisler.EkleAsync(s);
+    }
+
+    // ---------- RİSK YORUMU ----------
+
+    [Fact]
+    public async Task RiskYorumu_BayiVerileriniGonderir_CevabiDondurur()
+    {
+        _ai.Cevap = "Risk seviyesi: Düşük";
+        SiparisEkle(new DateTime(2026, 11, 10), _su, 10);   // 10 × 120 TL = 1.200 TL
+
+        var sonuc = await _asistan.RiskYorumuAsync(_bayi.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal("Risk seviyesi: Düşük", sonuc.Veri);
+        // Yapay zekaya giden metinde bayi adı, risk limiti ve kasım ayının toplamı olmalı.
+        Assert.Contains("Ak Ticaret", _ai.SonMesaj);
+        Assert.Contains("2.000,00 TL", _ai.SonMesaj);
+        Assert.Contains("1 sipariş, 1.200,00 TL", _ai.SonMesaj);
+    }
+
+    [Fact]
+    public async Task RiskYorumu_AiIslemTablosunaKaydedilir()
+    {
+        _ai.Cevap = "Yorum";
+
+        await _asistan.RiskYorumuAsync(_bayi.Id);
+
+        var kayit = Assert.Single(_aiIslemleri.Kayitlar);
+        Assert.Equal(AiIslemTipi.RiskYorumu, kayit.IslemTipi);
+        Assert.Equal(5, kayit.KullaniciId);
+        Assert.Equal("Yorum", kayit.Cikti);
+        Assert.NotNull(kayit.SureMs);
+        Assert.Contains("Ak Ticaret", kayit.Girdi);
+    }
+
+    [Fact]
+    public async Task InternetYoksa_AnlasilirHataDoner_HataDaKaydedilir()
+    {
+        _ai.FirlatilacakHata = new HttpRequestException("bağlantı yok");
+
+        var sonuc = await _asistan.RiskYorumuAsync(_bayi.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("İnternet", sonuc.Mesaj);
+        Assert.StartsWith("HATA:", Assert.Single(_aiIslemleri.Kayitlar).Cikti);
+    }
+
+    [Fact]
+    public async Task ApiAnahtariHatasi_KullaniciyaAynenGosterilir()
+    {
+        _ai.FirlatilacakHata = new InvalidOperationException("Yapay zeka API anahtarı geçersiz.");
+
+        var sonuc = await _asistan.RiskYorumuAsync(_bayi.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal("Yapay zeka API anahtarı geçersiz.", sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task DepoKullanicisi_YapayZekaKullanamaz()
+    {
+        GirisYap(KullaniciRolu.Depo);
+
+        var sonuc = await _asistan.RiskYorumuAsync(_bayi.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SoruSayisi);
+    }
+
+    [Fact]
+    public async Task OlmayanBayi_IcinYapayZekayaSorulmaz()
+    {
+        var sonuc = await _asistan.RiskYorumuAsync(999);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SoruSayisi);
+    }
+
+    // ---------- SİPARİŞ TAHMİNİ ----------
+
+    [Fact]
+    public async Task SiparisTahmini_UrunMiktarlariniVeStoguGonderir()
+    {
+        SiparisEkle(new DateTime(2026, 10, 5), _su, 8);
+        SiparisEkle(new DateTime(2026, 11, 5), _su, 12);
+
+        var sonuc = await _asistan.SiparisTahminiAsync(_bayi.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Contains("SU-05", _ai.SonMesaj);
+        Assert.Contains("Depo stoğu: 50", _ai.SonMesaj);
+        Assert.Equal(AiIslemTipi.SiparisTahmini, Assert.Single(_aiIslemleri.Kayitlar).IslemTipi);
+    }
+
+    [Fact]
+    public async Task SiparisTahmini_IptalSiparisleriVeEskiSiparisleriSaymaz()
+    {
+        SiparisEkle(new DateTime(2026, 11, 5), _su, 12);
+        SiparisEkle(new DateTime(2026, 11, 6), _cay, 3, iptal: true);   // İptal: sayılmaz
+        SiparisEkle(new DateTime(2026, 1, 6), _cay, 4);                 // 6 aydan eski: sayılmaz
+
+        await _asistan.SiparisTahminiAsync(_bayi.Id);
+
+        Assert.DoesNotContain("CAY-1", _ai.SonMesaj);
+    }
+
+    [Fact]
+    public async Task SiparisGecmisiYoksa_YapayZekayaSorulmaz()
+    {
+        var sonuc = await _asistan.SiparisTahminiAsync(_bayi.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SoruSayisi);
+        Assert.Empty(_aiIslemleri.Kayitlar);
+    }
+}
