@@ -121,6 +121,55 @@ public class UrunServisi : ServisBase
         return IslemSonucu<Urun>.Basari(urun, $"{miktar} {urun.Birim} giriş yapıldı. Yeni stok: {urun.StokMiktari}.");
     }
 
+    // Stok sayımı: Depoda elle sayılan miktar sisteme girilir. Sistemdeki miktar sayılana eşitlenir.
+    // Örnek: Sistem 100 diyor, depoda 97 sayıldı → fark -3. Stok 97 olur, "Sayım -3" hareketi yazılır.
+    // Fark nereden çıkar? Kırılan, kaybolan, yanlış sayılan mal. Hareket kaydı sayesinde sonradan izlenebilir.
+    public async Task<IslemSonucu<Urun>> SayimAsync(int urunId, int sayilanMiktar, string? aciklama)
+    {
+        if (YetkiHatasi(Yetki.StokIslem) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
+        if (Oturum.KullaniciId is not int kullaniciId) return IslemSonucu<Urun>.Hata("Önce giriş yapın.");
+
+        // Depoda eksi sayıda mal olamaz.
+        if (sayilanMiktar < 0) return IslemSonucu<Urun>.Hata("Sayılan miktar negatif olamaz.");
+
+        var urun = await _urunler.GetirAsync(urunId);
+        if (urun is null) return IslemSonucu<Urun>.Hata("Ürün bulunamadı.");
+
+        int sistemdeki = urun.StokMiktari;
+        // fark > 0: Depoda sistemden FAZLA mal var. fark < 0: EKSİK mal var.
+        int fark = sayilanMiktar - sistemdeki;
+
+        // Fark yoksa kayıt yazmaya gerek yok, sadece bilgi ver.
+        if (fark == 0) return IslemSonucu<Urun>.Basari(urun, $"Sayım tutuyor, fark yok. Stok: {sistemdeki}.");
+
+        // Stoğu sadece Urun sınıfının metotları değiştirebilir (kapsülleme).
+        // Fazla varsa StokGir, eksik varsa StokDus. -fark: Eksi sayıyı artıya çevirir (-3 → 3).
+        // StokDus burada hata fırlatmaz: Düşülen miktar en fazla mevcut stok kadar olur (sayılan ≥ 0).
+        if (fark > 0) urun.StokGir(fark);
+        else urun.StokDus(-fark);
+
+        // Hareket kaydı. Miktar İŞARETLİ yazılır: +5 fazla çıktı, -3 eksik çıktı.
+        await _stokHareketleri.EkleAsync(new StokHareket
+        {
+            UrunId = urunId,
+            Tarih = Simdi,
+            HareketTipi = StokHareketTipi.Sayim,
+            Miktar = fark,
+            Aciklama = string.IsNullOrWhiteSpace(aciklama)
+                ? $"Sayım: sistem {sistemdeki}, sayılan {sayilanMiktar}"
+                : $"Sayım: sistem {sistemdeki}, sayılan {sayilanMiktar}. {aciklama.Trim()}",
+            KullaniciId = kullaniciId
+        });
+
+        // Tek KaydetAsync: Stok ve hareket birlikte yazılır (transaction).
+        await _urunler.KaydetAsync();
+        await _log.YazAsync("Urun", urunId, "Sayim", $"Stok {sistemdeki}", $"Stok {sayilanMiktar}");
+
+        // "+5" / "-3" biçiminde göstermek için: fark > 0 ise başına + koy.
+        string farkMetni = fark > 0 ? $"+{fark}" : fark.ToString();
+        return IslemSonucu<Urun>.Basari(urun, $"Sayım kaydedildi. Fark: {farkMetni} {urun.Birim}. Yeni stok: {urun.StokMiktari}.");
+    }
+
     private static string Ozet(Urun u) =>
         $"{u.UrunKodu} | {u.Ad} | {u.ListeFiyati:N2} TL | KDV %{u.KdvOrani} | Kritik {u.KritikStok} | {(u.AktifMi ? "Aktif" : "Pasif")}";
 }
