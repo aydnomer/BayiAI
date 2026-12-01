@@ -12,5 +12,6 @@
     <File Path="README.md" />
     <File Path=".gitignore" />
   </Folder>
+  <Project Path="src/BayiAI.UI/BayiAI.UI.csproj" Id="c075496f-393d-40ed-ac45-ee50b4492b8b" />
   <Project Path="tests/BayiAI.Tests/BayiAI.Tests.csproj" Id="857436fb-c551-402e-82c4-b559f179474d" />
 </Solution>

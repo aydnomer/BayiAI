@@ -1,0 +1,38 @@
+﻿using DevExpress.XtraEditors;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BayiAI.UI.Altyapi;
+
+// Tüm formlarımızın atası (miras: GirisForm : TemelForm).
+// Görevi: Her formun kendi "kapsamı" (scope) olsun. Formun tüm servisleri aynı veritabanı bağlantısını kullanır,
+// form kapanınca bağlantı da kapanır.
+public class TemelForm : XtraForm
+{
+    private IServiceScope? _kapsam;
+
+    // Kullanımı: var giris = Servis<GirisServisi>();
+    // Kapsam ilk istekte açılır (lazy). Visual Studio tasarım ekranında servis istenmediği için tasarımcı sorunsuz açılır.
+    protected T Servis<T>() where T : notnull
+    {
+        _kapsam ??= Program.Servisler.CreateScope();
+        return _kapsam.ServiceProvider.GetRequiredService<T>();
+    }
+
+    // Form kapanınca kapsamı (ve veritabanı bağlantısını) kapat.
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _kapsam?.Dispose();
+        _kapsam = null;
+        base.OnFormClosed(e);
+    }
+
+    // Ortak mesaj kutuları: Her formda aynı görünsün.
+    protected void Hata(string mesaj) =>
+        XtraMessageBox.Show(this, mesaj, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+    protected void Bilgi(string mesaj) =>
+        XtraMessageBox.Show(this, mesaj, "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    protected bool Onayla(string soru) =>
+        XtraMessageBox.Show(this, soru, "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+}

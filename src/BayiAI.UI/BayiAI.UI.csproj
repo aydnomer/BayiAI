@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Diğer katmanlar .NET 10 olduğu için ekran projesi de .NET 10 olmalı (-windows: sadece Windows'ta çalışır). -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DevExpress.Win.Design" Version="26.1.*" />
+    <!-- appsettings.json dosyasını okumak için. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Ekran katmanı diğer üç katmanı kullanır. -->
+    <ProjectReference Include="..\BayiAI.Core\BayiAI.Core.csproj" />
+    <ProjectReference Include="..\BayiAI.Data\BayiAI.Data.csproj" />
+    <ProjectReference Include="..\BayiAI.Business\BayiAI.Business.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Derlenince appsettings.json programın yanına (bin klasörüne) kopyalansın. -->
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="appsettings.example.json" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+</Project>
