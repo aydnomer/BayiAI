@@ -1,0 +1,257 @@
+﻿using BayiAI.Business.Servisler;
+using BayiAI.Core.Entities;
+using BayiAI.Core.Enums;
+using BayiAI.UI.Altyapi;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid.Views.Grid;
+
+namespace BayiAI.UI.Formlar;
+
+// Bayi listesi ekranı: Arama, bölge filtresi, yeni/düzenle/sil ve Excel'e aktarma.
+// Arama için DevExpress tablosunun kendi "Bul" kutusunu kullanıyoruz (yazdıkça anında süzer).
+public partial class BayiListeKontrol : TemelKontrol
+{
+    // Bölgeler bir kez okunur; hem filtrede hem düzenleme penceresinde kullanılır.
+    private List<Bolge> _bolgeler = new();
+
+    // Ekran hazırlanırken bölge filtresinin "değişti" olayı listeyi gereksiz yere yüklemesin diye.
+    private bool _hazirlaniyor = true;
+
+    public BayiListeKontrol()
+    {
+        InitializeComponent();
+    }
+
+    private async void BayiListeKontrol_Load(object sender, EventArgs e)
+    {
+        if (DesignMode) return;   // Visual Studio tasarım ekranında veritabanına bağlanma.
+
+        KolonlariOlustur();
+
+        // Satış rolü bayileri görebilir ama değiştiremez: Butonları hiç göstermiyoruz.
+        bool duzenleyebilir = Oturum.YetkiVarMi(Yetki.BayiDuzenle);
+        btnYeni.Visible = btnDuzenle.Visible = btnSil.Visible = duzenleyebilir;
+        if (!duzenleyebilir)
+        {
+            // Gizlenen butonların boşluğu kalmasın: Kalan butonları sola kaydır.
+            btnYenile.Left = btnYeni.Left;
+            btnExcel.Left = btnYenile.Right + 6;
+            lblSayi.Left = btnExcel.Right + 16;
+        }
+
+        await BolgeleriYukleAsync();
+        _hazirlaniyor = false;
+        await ListeyiYukleAsync();
+    }
+
+    // Tablonun kolonları. AddVisible(alan adı, başlık): BayiSatiri sınıfındaki özelliğe bağlanır.
+    private void KolonlariOlustur()
+    {
+        gvBayiler.Columns.Clear();
+        Kolon(nameof(BayiSatiri.BayiKodu), "Kod", 90);
+        Kolon(nameof(BayiSatiri.Unvan), "Unvan", 250);
+        Kolon(nameof(BayiSatiri.BolgeAdi), "Bölge", 110);
+        Kolon(nameof(BayiSatiri.VergiNo), "Vergi / T.C. No", 110);
+        Kolon(nameof(BayiSatiri.YetkiliAdSoyad), "Yetkili", 150);
+        Kolon(nameof(BayiSatiri.Telefon), "Telefon", 110);
+        Kolon(nameof(BayiSatiri.Eposta), "E-posta", 170);
+        Kolon(nameof(BayiSatiri.IskontoOrani), "İskonto %", 80, "N2");
+        Kolon(nameof(BayiSatiri.RiskLimiti), "Risk Limiti (TL)", 120, "N2");
+        Kolon(nameof(BayiSatiri.Durum), "Durum", 70);
+    }
+
+    private void Kolon(string alan, string baslik, int genislik, string? sayiBicimi = null)
+    {
+        var kolon = gvBayiler.Columns.AddVisible(alan, baslik);
+        kolon.Width = genislik;
+        if (sayiBicimi is not null)
+        {
+            kolon.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            kolon.DisplayFormat.FormatString = sayiBicimi;   // N2: 12.500,00
+        }
+    }
+
+    private async Task BolgeleriYukleAsync()
+    {
+        try
+        {
+            var sonuc = await Servis<TanimServisi>().BolgeListeleAsync();
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            _bolgeler = sonuc.Veri!.OrderBy(b => b.Ad).ToList();
+
+            // Filtre listesinin başına "Tüm bölgeler" seçeneği (Id = 0) ekleniyor.
+            var secenekler = new List<BolgeSecenek> { new(0, "Tüm bölgeler") };
+            secenekler.AddRange(_bolgeler.Select(b => new BolgeSecenek(b.Id, b.Ad)));
+
+            lkpBolge.Properties.DataSource = secenekler;
+            lkpBolge.Properties.DisplayMember = nameof(BolgeSecenek.Ad);
+            lkpBolge.Properties.ValueMember = nameof(BolgeSecenek.Id);
+            lkpBolge.Properties.Columns.Clear();
+            lkpBolge.Properties.Columns.Add(new LookUpColumnInfo(nameof(BolgeSecenek.Ad), "Bölge"));
+            lkpBolge.EditValue = 0;
+        }
+        catch (Exception ex)
+        {
+            Hata("Bölgeler yüklenemedi:\n" + ex.GetBaseException().Message);
+        }
+    }
+
+    // Listeyi veritabanından yeniden okur. odakId verilirse o bayinin satırı seçili gelir.
+    private async Task ListeyiYukleAsync(int? odakId = null)
+    {
+        odakId ??= SeciliSatir()?.Id;
+        try
+        {
+            KapsamiYenile();   // Taze bağlantı: Düzenleme penceresinde yapılan değişiklikler de görünür.
+            int? bolgeId = lkpBolge.EditValue is int id && id > 0 ? id : null;
+
+            var sonuc = await Servis<BayiServisi>().ListeleAsync(bolgeId: bolgeId);
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+
+            // Bölge adını Id'den bulmak için sözlük (Dictionary): Id → Ad.
+            var bolgeAdlari = _bolgeler.ToDictionary(b => b.Id, b => b.Ad);
+            var satirlar = sonuc.Veri!
+                .Select(b => new BayiSatiri(b, bolgeAdlari.GetValueOrDefault(b.BolgeId, "")))
+                .ToList();
+
+            gridBayiler.DataSource = satirlar;
+            lblSayi.Text = $"{satirlar.Count} bayi";
+            SatiraOdaklan(odakId);
+        }
+        catch (Exception ex)
+        {
+            Hata("Bayi listesi yüklenemedi:\n" + ex.GetBaseException().Message);
+        }
+    }
+
+    private void SatiraOdaklan(int? id)
+    {
+        if (id is null) return;
+        for (int i = 0; i < gvBayiler.DataRowCount; i++)
+        {
+            if (gvBayiler.GetRow(i) is BayiSatiri s && s.Id == id)
+            {
+                gvBayiler.FocusedRowHandle = i;
+                return;
+            }
+        }
+    }
+
+    private BayiSatiri? SeciliSatir() => gvBayiler.GetFocusedRow() as BayiSatiri;
+
+    // Yeni veya mevcut bayiyi düzenleme penceresinde açar. Pencere kapanınca liste yenilenir.
+    private async Task DuzenleAsync(Bayi bayi)
+    {
+        if (_bolgeler.Count == 0)
+        {
+            Hata("Önce en az bir bölge tanımlanmalı (Yönetim → Tanımlar).");
+            return;
+        }
+
+        using (var form = new BayiDuzenleForm(bayi, _bolgeler))
+            form.ShowDialog(FindForm());
+
+        // Vazgeçilse bile yeniden okuyoruz: Pencerede değiştirilip kaydedilmeyen alanlar listede kalmasın.
+        await ListeyiYukleAsync(bayi.Id > 0 ? bayi.Id : null);
+    }
+
+    private async void btnYeni_Click(object sender, EventArgs e) => await DuzenleAsync(new Bayi());
+
+    private async void btnDuzenle_Click(object sender, EventArgs e)
+    {
+        if (SeciliSatir() is not BayiSatiri satir) { Bilgi("Önce listeden bir bayi seçin."); return; }
+        await DuzenleAsync(satir.Bayi);
+    }
+
+    // Satıra çift tıklanınca düzenleme açılır (yetkisi olanlar için).
+    private async void gvBayiler_DoubleClick(object sender, EventArgs e)
+    {
+        var tiklanan = gvBayiler.CalcHitInfo(gridBayiler.PointToClient(MousePosition));
+        if (!tiklanan.InRow || !btnDuzenle.Visible) return;
+        if (SeciliSatir() is BayiSatiri satir) await DuzenleAsync(satir.Bayi);
+    }
+
+    private async void btnSil_Click(object sender, EventArgs e)
+    {
+        if (SeciliSatir() is not BayiSatiri satir) { Bilgi("Önce listeden bir bayi seçin."); return; }
+        if (!Onayla($"\"{satir.Unvan}\" silinsin mi?")) return;
+
+        try
+        {
+            var sonuc = await Servis<BayiServisi>().SilAsync(satir.Id);
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            Bilgi(sonuc.Mesaj);
+            await ListeyiYukleAsync();
+        }
+        catch (Exception ex)
+        {
+            Hata("Bayi silinemedi:\n" + ex.GetBaseException().Message);
+        }
+    }
+
+    private async void btnYenile_Click(object sender, EventArgs e) => await ListeyiYukleAsync();
+
+    private async void lkpBolge_EditValueChanged(object sender, EventArgs e)
+    {
+        if (!_hazirlaniyor) await ListeyiYukleAsync();
+    }
+
+    // Tabloda görünen satırları (filtre ve arama uygulanmış haliyle) Excel dosyasına yazar.
+    private void btnExcel_Click(object sender, EventArgs e)
+    {
+        using var kaydet = new SaveFileDialog
+        {
+            Filter = "Excel dosyası (*.xlsx)|*.xlsx",
+            FileName = $"Bayiler_{DateTime.Now:yyyyMMdd}.xlsx"
+        };
+        if (kaydet.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+        try
+        {
+            gridBayiler.ExportToXlsx(kaydet.FileName);
+            Bilgi("Liste Excel'e aktarıldı:\n" + kaydet.FileName);
+        }
+        catch (Exception ex)
+        {
+            Hata("Excel dosyası yazılamadı (dosya açık olabilir):\n" + ex.GetBaseException().Message);
+        }
+    }
+
+    // Pasif bayilerin satırını gri göster.
+    private void gvBayiler_RowStyle(object sender, RowStyleEventArgs e)
+    {
+        if (gvBayiler.GetRow(e.RowHandle) is BayiSatiri { AktifMi: false })
+        {
+            e.Appearance.ForeColor = Color.Gray;
+            e.Appearance.Options.UseForeColor = true;
+        }
+    }
+}
+
+// Tablodaki bir satır. Bayi'yi doğrudan vermek yerine ekrana uygun bir sınıf veriyoruz (bölge adı, "Aktif/Pasif" yazısı).
+// public: DevExpress tablosu özellikleri okuyabilsin diye.
+public sealed class BayiSatiri
+{
+    public BayiSatiri(Bayi bayi, string bolgeAdi)
+    {
+        Bayi = bayi;
+        BolgeAdi = bolgeAdi;
+    }
+
+    public Bayi Bayi { get; }
+    public int Id => Bayi.Id;
+    public string BayiKodu => Bayi.BayiKodu;
+    public string Unvan => Bayi.Unvan;
+    public string BolgeAdi { get; }
+    public string VergiNo => Bayi.VergiNo;
+    public string? YetkiliAdSoyad => Bayi.YetkiliAdSoyad;
+    public string? Telefon => Bayi.Telefon;
+    public string? Eposta => Bayi.Eposta;
+    public decimal IskontoOrani => Bayi.IskontoOrani;
+    public decimal RiskLimiti => Bayi.RiskLimiti;
+    public bool AktifMi => Bayi.AktifMi;
+    public string Durum => Bayi.AktifMi ? "Aktif" : "Pasif";
+}
+
+// Bölge filtresindeki bir seçenek. Id = 0: "Tüm bölgeler".
+public sealed record BolgeSecenek(int Id, string Ad);
