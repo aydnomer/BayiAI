@@ -74,13 +74,27 @@ public class UrunServisi : ServisBase
             return IslemSonucu<Urun>.Basari(urun, $"{urun.Ad} eklendi.");
         }
 
-        var eski = (await _urunler.ListeleAsync(x => x.Id == id)).FirstOrDefault();
-        if (eski is null) return IslemSonucu<Urun>.Hata("Ürün bulunamadı.");
+        // GÜNCELLEME. Ekrandan gelen nesneyi doğrudan kaydetmiyoruz: O nesnedeki StokMiktari ekran açıldığı
+        // andaki değerdir. Arada başka biri stok girişi yaptıysa eski stok yeni stoğun üzerine yazılırdı.
+        // Bunun yerine veritabanındaki güncel kaydı alıp sadece kart bilgilerini (ad, fiyat, KDV...) kopyalıyoruz.
+        // Stok bu metotta hiç değişmez; stok sadece StokGirisAsync, SayimAsync ve sevkiyatla değişir.
+        var kayit = await _urunler.BulAsync(x => x.Id == id);
+        if (kayit is null) return IslemSonucu<Urun>.Hata("Ürün bulunamadı.");
 
-        _urunler.Guncelle(urun);
+        string eskiOzet = Ozet(kayit);
+        kayit.UrunKodu = urun.UrunKodu;
+        kayit.Ad = urun.Ad;
+        kayit.Birim = urun.Birim;
+        kayit.ListeFiyati = urun.ListeFiyati;
+        kayit.KdvOrani = urun.KdvOrani;
+        kayit.KritikStok = urun.KritikStok;
+        kayit.AktifMi = urun.AktifMi;
+        kayit.KategoriId = urun.KategoriId;
+
+        _urunler.Guncelle(kayit);
         await _urunler.KaydetAsync();
-        await _log.YazAsync("Urun", id, "Guncelle", Ozet(eski), Ozet(urun));
-        return IslemSonucu<Urun>.Basari(urun, "Ürün güncellendi.");
+        await _log.YazAsync("Urun", id, "Guncelle", eskiOzet, Ozet(kayit));
+        return IslemSonucu<Urun>.Basari(kayit, "Ürün güncellendi.");
     }
 
     // Mal kabulü: Depoya ürün geldi. Stok artar ve StokHareket tablosuna "Giriş" kaydı düşülür.

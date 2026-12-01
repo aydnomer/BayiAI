@@ -97,6 +97,26 @@ public class UrunServisiTestleri
         Assert.Equal(100, _urun.StokMiktari);
     }
 
+    // Ürün kartı ekranda açıkken başka biri stok girişi yaptı. Kart kaydedilince güncel stok ezilmemeli.
+    [Fact]
+    public async Task UrunGuncelleme_StokMiktariniEzmez()
+    {
+        // Ekranın elindeki kopya: Aynı ürün (Id 1) ama stoğu 0 görünüyor (eski bilgi), adı değiştirilmiş.
+        var ekrandaki = TestYardimci.IdVer(new Urun
+        {
+            UrunKodu = "su-05", Ad = "Su 5 Litre", ListeFiyati = 55, KdvOrani = 10, KategoriId = 1
+        }, 1);
+
+        var sonuc = await _servis.KaydetAsync(ekrandaki);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal("Su 5 Litre", _urun.Ad);          // Kart bilgisi güncellendi
+        Assert.Equal("SU-05", _urun.UrunKodu);         // Kod büyük harfe çevrildi
+        Assert.Equal(55, _urun.ListeFiyati);
+        Assert.Equal(100, _urun.StokMiktari);          // Stok olduğu gibi kaldı
+        Assert.Single(_loglar.Kayitlar);
+    }
+
     [Fact]
     public async Task OlmayanUrun_Sayilamaz()
     {
