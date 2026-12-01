@@ -1,0 +1,89 @@
+﻿using BayiAI.Business.Servisler;
+using BayiAI.Core.Entities;
+using BayiAI.UI.Altyapi;
+using DevExpress.XtraEditors.Controls;
+
+namespace BayiAI.UI.Formlar;
+
+// Ürün kartı ekleme ve düzenleme penceresi. new Urun() verilirse "Yeni Ürün" olarak açılır.
+// Stok miktarı burada değiştirilemez (sadece gösterilir): Stok, Stok Girişi ve Sayım pencereleriyle değişir.
+public partial class UrunDuzenleForm : TemelForm
+{
+    // Birim listesi. Listede olmayan bir birim de yazılabilir (örn. "Rulo").
+    private static readonly string[] Birimler = { "Adet", "Koli", "Paket", "Kasa", "Kg", "Lt", "Metre" };
+
+    private readonly Urun _urun;
+
+    public UrunDuzenleForm(Urun urun, IReadOnlyList<KategoriSecenek> kategoriler)
+    {
+        InitializeComponent();
+        _urun = urun;
+
+        lkpKategori.Properties.DataSource = kategoriler;
+        lkpKategori.Properties.DisplayMember = nameof(KategoriSecenek.Ad);
+        lkpKategori.Properties.ValueMember = nameof(KategoriSecenek.Id);
+        lkpKategori.Properties.Columns.Add(new LookUpColumnInfo(nameof(KategoriSecenek.Ad), "Kategori"));
+
+        cmbBirim.Properties.Items.AddRange(Birimler);
+        // KDV seçenekleri servisteki geçerli oranlardan gelir: Kural tek yerde (UrunServisi) tanımlı.
+        foreach (var oran in UrunServisi.GecerliKdvOranlari)
+            cmbKdv.Properties.Items.Add(oran);
+
+        AlanlariDoldur(kategoriler);
+    }
+
+    private bool YeniMi => _urun.Id == 0;
+
+    private void AlanlariDoldur(IReadOnlyList<KategoriSecenek> kategoriler)
+    {
+        Text = YeniMi ? "Yeni Ürün" : $"Ürün Düzenle - {_urun.Ad}";
+
+        txtKod.Text = _urun.UrunKodu;
+        txtAd.Text = _urun.Ad;
+        cmbBirim.Text = _urun.Birim;
+        spnFiyat.Value = _urun.ListeFiyati;
+        spnKritik.Value = _urun.KritikStok;
+        txtStok.Text = YeniMi ? "" : $"{_urun.StokMiktari:N0} {_urun.Birim}";
+        chkAktif.Checked = _urun.AktifMi;
+
+        // Veritabanından 20,00 gelebilir; listedeki 20 seçeneğini seç (değer olarak eşitler).
+        cmbKdv.EditValue = cmbKdv.Properties.Items.Cast<object>()
+            .FirstOrDefault(o => o is decimal d && d == _urun.KdvOrani);
+
+        if (_urun.KategoriId > 0) lkpKategori.EditValue = _urun.KategoriId;
+        else if (kategoriler.Count == 1) lkpKategori.EditValue = kategoriler[0].Id;
+    }
+
+    private async void btnKaydet_Click(object sender, EventArgs e)
+    {
+        // Ekrandaki değerleri ürün nesnesine aktar. Kontrollerin hepsi UrunServisi'nde.
+        _urun.UrunKodu = txtKod.Text;
+        _urun.Ad = txtAd.Text;
+        _urun.Birim = string.IsNullOrWhiteSpace(cmbBirim.Text) ? "Adet" : cmbBirim.Text.Trim();
+        _urun.ListeFiyati = spnFiyat.Value;
+        _urun.KdvOrani = cmbKdv.EditValue is decimal kdv ? kdv : -1;   // Seçilmediyse servis "geçersiz KDV" der.
+        _urun.KritikStok = (int)spnKritik.Value;
+        _urun.KategoriId = lkpKategori.EditValue is int kategoriId ? kategoriId : 0;
+        _urun.AktifMi = chkAktif.Checked;
+
+        btnKaydet.Enabled = false;
+        try
+        {
+            var sonuc = await Servis<UrunServisi>().KaydetAsync(_urun);
+            if (!sonuc.Basarili)
+            {
+                Hata(sonuc.Mesaj);
+                return;
+            }
+            DialogResult = DialogResult.OK;
+        }
+        catch (Exception ex)
+        {
+            Hata("Ürün kaydedilemedi:\n" + ex.GetBaseException().Message);
+        }
+        finally
+        {
+            if (!IsDisposed) btnKaydet.Enabled = true;
+        }
+    }
+}

@@ -1,0 +1,78 @@
+﻿using BayiAI.Business.Servisler;
+using BayiAI.Core.Entities;
+using BayiAI.UI.Altyapi;
+
+namespace BayiAI.UI.Formlar;
+
+// Stok penceresinin iki kullanımı:
+//  Giris: Depoya mal geldi, girilen miktar stoğa EKLENİR.
+//  Sayim: Depoda elle sayılan miktar girilir, stok bu miktara EŞİTLENİR (fark kaydı otomatik yazılır).
+public enum StokIslemTuru { Giris, Sayim }
+
+public partial class StokIslemForm : TemelForm
+{
+    private readonly Urun _urun;
+    private readonly StokIslemTuru _tur;
+
+    public StokIslemForm(Urun urun, StokIslemTuru tur)
+    {
+        InitializeComponent();
+        _urun = urun;
+        _tur = tur;
+
+        lblUrun.Text = $"{urun.UrunKodu} - {urun.Ad}";
+        lblMevcut.Text = $"Sistemdeki stok: {urun.StokMiktari:N0} {urun.Birim}";
+        lblAciklamaBilgi.Appearance.ForeColor = Color.Gray;
+        lblAciklamaBilgi.Appearance.Options.UseForeColor = true;
+
+        if (tur == StokIslemTuru.Giris)
+        {
+            Text = "Stok Girişi";
+            lblMiktar.Text = "Gelen miktar *";
+            lblAciklamaBilgi.Text = "Girilen miktar mevcut stoğa eklenir.";
+            spnMiktar.Properties.MinValue = 1;
+            spnMiktar.Value = 1;
+            txtAciklama.Properties.NullValuePrompt = "Örnek: Fatura no, tedarikçi adı";
+        }
+        else
+        {
+            Text = "Stok Sayımı";
+            lblMiktar.Text = "Sayılan miktar *";
+            lblAciklamaBilgi.Text = "Stok, sayılan miktara eşitlenir. Fark otomatik kaydedilir.";
+            spnMiktar.Value = urun.StokMiktari;
+            txtAciklama.Properties.NullValuePrompt = "Örnek: Kırık şişe, yıl sonu sayımı";
+        }
+    }
+
+    private async void btnKaydet_Click(object sender, EventArgs e)
+    {
+        int miktar = (int)spnMiktar.Value;
+        string? aciklama = string.IsNullOrWhiteSpace(txtAciklama.Text) ? null : txtAciklama.Text.Trim();
+
+        btnKaydet.Enabled = false;
+        try
+        {
+            var servis = Servis<UrunServisi>();
+            var sonuc = _tur == StokIslemTuru.Giris
+                ? await servis.StokGirisAsync(_urun.Id, miktar, aciklama)
+                : await servis.SayimAsync(_urun.Id, miktar, aciklama);
+
+            if (!sonuc.Basarili)
+            {
+                Hata(sonuc.Mesaj);
+                return;
+            }
+
+            Bilgi(sonuc.Mesaj);   // Örnek: "50 Adet giriş yapıldı. Yeni stok: 150."
+            DialogResult = DialogResult.OK;
+        }
+        catch (Exception ex)
+        {
+            Hata("Stok işlemi kaydedilemedi:\n" + ex.GetBaseException().Message);
+        }
+        finally
+        {
+            if (!IsDisposed) btnKaydet.Enabled = true;
+        }
+    }
+}
