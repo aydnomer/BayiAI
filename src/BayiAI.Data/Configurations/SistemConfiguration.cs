@@ -13,7 +13,8 @@ public class IslemLogConfiguration : IEntityTypeConfiguration<IslemLog>
     {
         b.ToTable("IslemLog");
         b.Property(x => x.TabloAdi).HasMaxLength(50).IsRequired();
-        b.Property(x => x.Islem).HasMaxLength(10).IsRequired();
+        // 30 karakter: "SifreDegistir", "SifreSifirla" gibi uzun işlem adları da sığsın.
+        b.Property(x => x.Islem).HasMaxLength(30).IsRequired();
         b.HasOne<Kullanici>().WithMany().HasForeignKey(x => x.KullaniciId);
     }
 }

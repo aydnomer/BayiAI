@@ -396,8 +396,8 @@ namespace BayiAI.Data.Migrations
 
                     b.Property<string>("Islem")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<int>("KayitId")
                         .HasColumnType("int");
