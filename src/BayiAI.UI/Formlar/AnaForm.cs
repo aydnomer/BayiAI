@@ -119,6 +119,10 @@ public partial class AnaForm : TemelForm
                 IcerikGoster(new UrunListeKontrol());
                 break;
 
+            case "Raporlar":
+                IcerikGoster(new RaporlarKontrol());
+                break;
+
             case "KasaBanka":
                 IcerikGoster(new KasaBankaKontrol());
                 break;
