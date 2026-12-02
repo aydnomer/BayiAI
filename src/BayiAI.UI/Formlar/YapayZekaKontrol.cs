@@ -51,37 +51,45 @@ public class YapayZekaKontrol : TemelKontrol
             if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SoruSorAsync(); }
         };
 
-        var ornekler = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
+        // Hazır örnek sorular: Tıklanabilir "çip"ler (açık mavi, yuvarlak hatlı küçük düğmeler).
+        var ornekler = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0, 6, 0, 0) };
         foreach (var ornek in OrnekSorular)
-        {
-            var b = new HyperlinkLabelControl { Text = ornek, Margin = new Padding(0, 4, 18, 4), AutoSize = true };
-            b.Appearance.Font = Yazi(9.5F);
-            b.Appearance.Options.UseFont = true;
-            b.Click += (_, _) => { _txtSoru.Text = ornek; _txtSoru.Focus(); };
-            ornekler.Controls.Add(b);
-        }
+            ornekler.Controls.Add(Cip(ornek, () => { _txtSoru.Text = ornek; _txtSoru.Focus(); }));
 
-        // Düğme satırı: Yüksekliği içeriğe göre ayarlanır (AutoSize). Böylece ekran ölçeği %150-%200 olsa da yazılar kesilmez.
-        var soruAlt = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
-        soruAlt.Controls.Add(Kayitli(Buton("Sor  (Ctrl+Enter)", async (_, _) => await SoruSorAsync(), 160)));
-        _btnSesli = Kayitli(Buton(SesliSorMetni, async (_, _) => await SesliSorTiklandiAsync(), 130));
-        soruAlt.Controls.Add(_btnSesli);
-        soruAlt.Controls.Add(Kayitli(Buton("Temizle", (_, _) => _txtSoru.Text = "", 90)));
-        _lblKarakter.Dock = DockStyle.None;
-        _lblKarakter.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Default;
-        _lblKarakter.Margin = new Padding(8, 18, 0, 0);
-        soruAlt.Controls.Add(_lblKarakter);
+        // Aksiyon satırı: Solda karakter sayacı; sağda Temizle, Sesli sor ve birincil (mavi) Gönder.
+        // Düğmeler yazıya göre büyür; dar alanda alt satıra geçer (kesilmez, üst üste binmez).
+        var dugmeler = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, FlowDirection = FlowDirection.RightToLeft };
+        dugmeler.Controls.Add(Kayitli(Buton("Gönder  (Ctrl+Enter)", async (_, _) => await SoruSorAsync(), 150, DugmeTuru.Birincil)));
+        _btnSesli = Kayitli(Buton(SesliSorMetni, async (_, _) => await SesliSorTiklandiAsync(), 110));
+        dugmeler.Controls.Add(_btnSesli);
+        dugmeler.Controls.Add(Kayitli(Buton("Temizle", (_, _) => _txtSoru.Text = "", 90)));
+        // Sayaç, düğmelerin ilk satırıyla aynı hizada (üstte) dursun.
+        _lblKarakter.Margin = new Padding(4, 8, 0, 0);
+        _lblKarakter.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Top;
+        _lblKarakter.Padding = new Padding(0, 10, 0, 0);
+
+        var soruAlt = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        soruAlt.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+        soruAlt.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        soruAlt.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        soruAlt.Controls.Add(_lblKarakter, 0, 0);
+        soruAlt.Controls.Add(dugmeler, 1, 0);
         _kaydedici.KayitBitti += (wav, sure, hata) => _ = KayitBittiAsync(wav, sure, hata);
         Disposed += (_, _) => _kaydedici.Dispose();
 
         var soruTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
         soruTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
         soruTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        soruTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        soruTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var orneklerSatiri = new RowStyle(SizeType.Absolute, 40);
+        var dugmeSatiri = new RowStyle(SizeType.Absolute, 48);
+        soruTablo.RowStyles.Add(orneklerSatiri);
+        soruTablo.RowStyles.Add(dugmeSatiri);
         soruTablo.Controls.Add(_txtSoru, 0, 0);
         soruTablo.Controls.Add(ornekler, 0, 1);
         soruTablo.Controls.Add(soruAlt, 0, 2);
+        // Çip ve düğme satırlarının yüksekliği, içerik kaç satıra sarıldıysa ona göre ayarlanır.
+        SatiriIcerigeUydur(orneklerSatiri, ornekler);
+        SatiriIcerigeUydur(dugmeSatiri, dugmeler, soruAlt);
 
         // --- Bayi analizi
         _lkpBayi.Properties.NullText = "Bayi seçin";
@@ -92,9 +100,13 @@ public class YapayZekaKontrol : TemelKontrol
         _lkpBayi.Dock = DockStyle.Fill;
         _lkpBayi.Margin = new Padding(0, 6, 0, 6);
 
-        var bayiButonlari = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
-        bayiButonlari.Controls.Add(Kayitli(Buton("Risk yorumu", async (_, _) => await BayiAnaliziAsync(risk: true), 130)));
-        bayiButonlari.Controls.Add(Kayitli(Buton("Sipariş tahmini", async (_, _) => await BayiAnaliziAsync(risk: false), 140)));
+        // Analiz düğmeleri: Yan yana, eşit genişlikte (her biri satırın yarısı).
+        var bayiButonlari = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 4, 0, 4), AutoSize = true };
+        bayiButonlari.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        bayiButonlari.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        bayiButonlari.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        bayiButonlari.Controls.Add(EsitGenislik(Kayitli(Buton("Risk Yorumu", async (_, _) => await BayiAnaliziAsync(risk: true), 130, DugmeTuru.Birincil)), sag: 4), 0, 0);
+        bayiButonlari.Controls.Add(EsitGenislik(Kayitli(Buton("Satış Tahmini", async (_, _) => await BayiAnaliziAsync(risk: false), 130, DugmeTuru.Birincil)), sol: 4), 1, 0);
 
         var bayiTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
         bayiTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
@@ -103,14 +115,13 @@ public class YapayZekaKontrol : TemelKontrol
         bayiTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         bayiTablo.Controls.Add(_lkpBayi, 0, 0);
         bayiTablo.Controls.Add(bayiButonlari, 0, 1);
-        bayiTablo.Controls.Add(Etiket("Risk yorumu: bakiye, vadesi geçen borç ve son 6 ayın siparişlerine bakar.\n" +
-                                      "Sipariş tahmini: son 6 aya bakarak gelecek ay hangi ürünlerden ne kadar alacağını tahmin eder.",
-                                      9.5F, FontStyle.Regular, SonukYazi), 0, 2);
+        bayiTablo.Controls.Add(BilgiKutusu("Risk Yorumu: bakiye, vadesi geçen borç ve son 6 ayın siparişlerine bakar.\n" +
+                                           "Satış Tahmini: son 6 aya bakarak bayinin gelecek ay hangi ürünlerden ne kadar alacağını tahmin eder."), 0, 2);
 
         var sol = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
         sol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
-        sol.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
-        sol.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
+        sol.RowStyles.Add(new RowStyle(SizeType.Percent, 64F));
+        sol.RowStyles.Add(new RowStyle(SizeType.Percent, 36F));
         sol.Controls.Add(Grup("Asistana soru sorun", soruTablo), 0, 0);
         sol.Controls.Add(Grup("Bayi analizi", bayiTablo), 0, 1);
 
@@ -121,9 +132,15 @@ public class YapayZekaKontrol : TemelKontrol
         _txtCevap.Properties.Appearance.Font = Yazi(11F);
         _txtCevap.Properties.Appearance.Options.UseFont = true;
         _txtCevap.Dock = DockStyle.Fill;
+        // Soru özeti bandı: Hangi soruya / analize cevap verildiği ve süresi (açık gri zeminli, yazı kesilmez).
         _lblDurum = Etiket("Bir soru sorun veya bayi seçip analiz isteyin.", 10F, FontStyle.Italic, SonukYazi);
         _lblDurum.Dock = DockStyle.Top;
-        _lblDurum.Padding = new Padding(4, 4, 0, 8);
+        _lblDurum.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Vertical;
+        _lblDurum.AutoEllipsis = false;
+        _lblDurum.Padding = new Padding(10, 8, 10, 8);
+        _lblDurum.Appearance.BackColor = Tema.TabloBaslik;
+        _lblDurum.Appearance.Options.UseBackColor = true;
+        _lblDurum.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         var cevapAlt = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
         cevapAlt.Controls.Add(Buton("Kopyala", (_, _) => { if (_txtCevap.Text.Length > 0) Clipboard.SetText(_txtCevap.Text); }, 100));
         var cevapPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
@@ -132,8 +149,8 @@ public class YapayZekaKontrol : TemelKontrol
         cevapPanel.Controls.Add(_lblDurum);
 
         var govde = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
-        govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+        govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         govde.Controls.Add(sol, 0, 0);
         govde.Controls.Add(Grup("Cevap", cevapPanel), 1, 0);
 
@@ -157,6 +174,97 @@ public class YapayZekaKontrol : TemelKontrol
         Controls.Add(yerlesim);
 
         Load += async (_, _) => { if (!DesignMode) await BayileriYukleAsync(); };
+    }
+
+    // Örnek soru çipi: Açık mavi zemin, koyu mavi yazı; yazıya göre genişler.
+    private static SimpleButton Cip(string metin, Action tikla)
+    {
+        var c = new SimpleButton { Text = metin, AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 4, 8, 4), Padding = new Padding(10, 3, 10, 3) };
+        c.Appearance.Font = Yazi(9.5F);
+        c.Appearance.BackColor = Tema.MaviAcik;
+        c.Appearance.ForeColor = Tema.VurguKoyu;
+        c.Appearance.BorderColor = Tema.MaviAcik;
+        c.Appearance.Options.UseFont = true;
+        c.Appearance.Options.UseBackColor = true;
+        c.Appearance.Options.UseForeColor = true;
+        c.Appearance.Options.UseBorderColor = true;
+        c.AppearanceHovered.BackColor = Color.FromArgb(191, 219, 254);
+        c.AppearanceHovered.Options.UseBackColor = true;
+        c.Click += (_, _) => tikla();
+        return c;
+    }
+
+    // Akış panelinin (FlowLayoutPanel) içeriği genişliğe göre kaç satıra sarıldıysa, tablodaki satırını o kadar yükseltir.
+    // (AutoSize akış panelleri tablo içinde kendini daraltıp her öğeyi ayrı satıra diziyordu; bu yöntem o sorunu önler.)
+    // dis: Akış paneli başka bir panelin içindeyse (boşluksuz), satır yüksekliği o dış panelin satırıdır.
+    // Yükseklik, panelin o anki GENİŞLİĞİNDE kaç satıra sarılacağı ölçülerek bulunur (GetPreferredSize).
+    private void SatiriIcerigeUydur(RowStyle satir, FlowLayoutPanel akis, Control? dis = null)
+    {
+        // Ekran ölçeklendikten sonra (Load) bir kez daha hesapla: Ölçekleme sabit satır yüksekliklerini de büyütüyor.
+        Load += (_, _) => BeginInvoke(Uydur);
+        void Uydur()
+        {
+            if (akis.Controls.Count == 0 || akis.Width <= 0) return;
+            // Sarmayı kendimiz hesaplıyoruz: Öğeleri sırayla satıra diz, sığmayan alt satıra geçsin.
+            // (FlowLayoutPanel.GetPreferredSize burada her öğeyi ayrı satır sayıyordu.)
+            int genislik = akis.ClientSize.Width - akis.Padding.Horizontal;
+            int yukseklik = akis.Padding.Vertical, satirGenisligi = 0, satirYuksekligi = 0;
+            foreach (Control c in akis.Controls)
+            {
+                if (!c.Visible) continue;
+                var boyut = c.AutoSize ? c.GetPreferredSize(Size.Empty) : c.Size;
+                boyut = new Size(Math.Max(boyut.Width, c.MinimumSize.Width), Math.Max(boyut.Height, c.MinimumSize.Height));
+                int w = boyut.Width + c.Margin.Horizontal, h = boyut.Height + c.Margin.Vertical;
+                if (satirGenisligi > 0 && satirGenisligi + w > genislik)
+                {
+                    yukseklik += satirYuksekligi;
+                    satirGenisligi = 0;
+                    satirYuksekligi = 0;
+                }
+                satirGenisligi += w;
+                satirYuksekligi = Math.Max(satirYuksekligi, h);
+            }
+            yukseklik += satirYuksekligi;
+            float yeni = yukseklik + akis.Margin.Vertical + (dis?.Margin.Vertical ?? 0);
+            if (Math.Abs(satir.Height - yeni) <= 1) return;
+            satir.Height = yeni;
+            // Satır yüksekliği değişince tablo kendiliğinden yeniden dizilmiyor: Satırın sahibi olan tabloyu bulup dizdir.
+            for (Control? c = akis.Parent; c != null; c = c.Parent)
+                if (c is TableLayoutPanel t && t.RowStyles.Contains(satir))
+                {
+                    // Pencere henüz oluşmadıysa bekle; Load sonrası hesaplama zaten tekrar yapılıyor.
+                    if (t.IsHandleCreated) t.BeginInvoke(t.PerformLayout);
+                    break;
+                }
+        }
+        akis.SizeChanged += (_, _) => Uydur();
+        akis.Layout += (_, _) => Uydur();
+    }
+
+    // Düğmeyi bulunduğu hücreyi yatayda dolduracak hale getirir (eşit genişlikli düğmeler için).
+    private static SimpleButton EsitGenislik(SimpleButton b, int sol = 0, int sag = 0)
+    {
+        b.Dock = DockStyle.Fill;
+        b.Margin = new Padding(sol, 4, sag, 4);
+        return b;
+    }
+
+    // Açık mavi zeminli, madde işaretli bilgi kutusu (açıklama metinleri için). Uzun metin alt satıra geçer.
+    private static Control BilgiKutusu(string metin)
+    {
+        var panel = new Panel { Dock = DockStyle.Top, Margin = new Padding(0, 8, 0, 0), BackColor = Tema.MaviAcik, Padding = new Padding(12, 10, 12, 10) };
+        var lbl = Etiket("• " + metin.Replace("\n", "\n• "), 9.5F, FontStyle.Regular, Tema.KartBasligiYazi);
+        lbl.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Vertical;
+        lbl.AutoEllipsis = false;
+        lbl.Dock = DockStyle.Top;
+        lbl.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Top;
+        lbl.Appearance.BackColor = Tema.MaviAcik;
+        lbl.Appearance.Options.UseBackColor = true;
+        panel.Controls.Add(lbl);
+        // Panel yüksekliği yazıya göre: etiket büyüdükçe panel de büyüsün.
+        lbl.SizeChanged += (_, _) => panel.Height = lbl.Height + panel.Padding.Vertical;
+        return panel;
     }
 
     // Yapay zeka çalışırken tıklanmaması gereken butonları listeye ekler.
@@ -256,7 +364,7 @@ public class YapayZekaKontrol : TemelKontrol
         if (_lkpBayi.EditValue is not int bayiId) { Hata("Önce bir bayi seçin."); return; }
         string bayi = _lkpBayi.Text;
         var asistan = Servis<YapayZekaAsistani>();
-        await CalistirAsync(risk ? $"Risk yorumu: {bayi}" : $"Sipariş tahmini: {bayi}",
+        await CalistirAsync(risk ? $"Risk yorumu: {bayi}" : $"Satış tahmini: {bayi}",
                             () => risk ? asistan.RiskYorumuAsync(bayiId) : asistan.SiparisTahminiAsync(bayiId));
     }
 
