@@ -2,6 +2,7 @@
 using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
 using BayiAI.UI.Altyapi;
+using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid.Views.Grid;
 
@@ -20,6 +21,10 @@ public partial class BayiListeKontrol : TemelKontrol
     // Cari (bakiye) görme yetkisi: Yoksa bakiye ve risk kolonları hiç gösterilmez.
     private bool _cariGorebilir;
 
+    // Tasarım dosyasında olmayan, kodla eklenen butonlar.
+    private readonly SimpleButton _btnOzelFiyat = new() { Text = "Özel Fiyatlar", Size = new Size(110, 34) };
+    private readonly SimpleButton _btnExcelYukle = new() { Text = "Excel'den Yükle", Size = new Size(120, 34) };
+
     public BayiListeKontrol()
     {
         InitializeComponent();
@@ -32,20 +37,34 @@ public partial class BayiListeKontrol : TemelKontrol
         _cariGorebilir = Oturum.YetkiVarMi(Yetki.CariGoruntule);
         KolonlariOlustur();
 
-        // Satış rolü bayileri görebilir ama değiştiremez: Butonları hiç göstermiyoruz.
-        bool duzenleyebilir = Oturum.YetkiVarMi(Yetki.BayiDuzenle);
-        btnYeni.Visible = btnDuzenle.Visible = btnSil.Visible = duzenleyebilir;
-        if (!duzenleyebilir)
-        {
-            // Gizlenen butonların boşluğu kalmasın: Kalan butonları sola kaydır.
-            btnYenile.Left = btnYeni.Left;
-            btnExcel.Left = btnYenile.Right + 6;
-            lblSayi.Left = btnExcel.Right + 16;
-        }
+        ButonlariHazirla();
 
         await BolgeleriYukleAsync();
         _hazirlaniyor = false;
         await ListeyiYukleAsync();
+    }
+
+    // Bayi düzenleme yetkisi olmayan (Muhasebe) bayileri görebilir ama değiştiremez: Butonları hiç göstermiyoruz.
+    // Özel fiyatları herkes görebilir (değiştirmek yine yetki ister). Butonlar boşluk kalmadan soldan dizilir.
+    private void ButonlariHazirla()
+    {
+        bool duzenleyebilir = Oturum.YetkiVarMi(Yetki.BayiDuzenle);
+        btnYeni.Visible = btnDuzenle.Visible = btnSil.Visible = _btnExcelYukle.Visible = duzenleyebilir;
+
+        _btnOzelFiyat.Click += (_, _) => OzelFiyatlariAc();
+        _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
+        _btnOzelFiyat.Top = _btnExcelYukle.Top = btnYenile.Top;
+        pnlUst.Controls.Add(_btnOzelFiyat);
+        pnlUst.Controls.Add(_btnExcelYukle);
+
+        int x = btnYeni.Left;
+        foreach (var buton in new[] { btnYeni, btnDuzenle, btnSil, _btnOzelFiyat, _btnExcelYukle, btnYenile, btnExcel })
+        {
+            if (!buton.Visible) continue;
+            buton.Left = x;
+            x = buton.Right + 6;
+        }
+        lblSayi.Left = x + 10;
     }
 
     // Tablonun kolonları. AddVisible(alan adı, başlık): BayiSatiri sınıfındaki özelliğe bağlanır.
@@ -172,6 +191,32 @@ public partial class BayiListeKontrol : TemelKontrol
 
         // Vazgeçilse bile yeniden okuyoruz: Pencerede değiştirilip kaydedilmeyen alanlar listede kalmasın.
         await ListeyiYukleAsync(bayi.Id > 0 ? bayi.Id : null);
+    }
+
+    // Seçili bayinin özel fiyat listesi.
+    private void OzelFiyatlariAc()
+    {
+        if (SeciliSatir() is not BayiSatiri satir) { Bilgi("Önce listeden bir bayi seçin."); return; }
+        using var form = new OzelFiyatForm(satir.Id, satir.Unvan, Oturum.YetkiVarMi(Yetki.BayiDuzenle));
+        form.ShowDialog(FindForm());
+    }
+
+    // Excel'den toplu bayi yükleme. En az bir bayi eklendiyse liste yenilenir.
+    private async Task ExceldenYukleAsync()
+    {
+        if (_bolgeler.Count == 0)
+        {
+            Hata("Önce en az bir bölge tanımlanmalı (Yönetim → Tanımlar).");
+            return;
+        }
+
+        bool eklendi;
+        using (var form = new TopluYuklemeForm(bayiMi: true))
+        {
+            form.ShowDialog(FindForm());
+            eklendi = form.KayitEklendi;
+        }
+        if (eklendi) await ListeyiYukleAsync();
     }
 
     private async void btnYeni_Click(object sender, EventArgs e) => await DuzenleAsync(new Bayi());

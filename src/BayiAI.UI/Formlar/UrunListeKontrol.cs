@@ -2,6 +2,7 @@
 using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
 using BayiAI.UI.Altyapi;
+using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid.Views.Grid;
 
@@ -13,6 +14,9 @@ public partial class UrunListeKontrol : TemelKontrol
 {
     private List<KategoriSecenek> _kategoriler = new();
     private bool _hazirlaniyor = true;
+
+    // Excel'den toplu ürün yükleme butonu. Tasarım dosyasında yok, kodla ekleniyor.
+    private readonly SimpleButton _btnExcelYukle = new() { Text = "Excel'den Yükle", Size = new Size(120, 34), Visible = false };
 
     public UrunListeKontrol()
     {
@@ -38,8 +42,13 @@ public partial class UrunListeKontrol : TemelKontrol
         btnYeni.Visible = btnDuzenle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
         btnStokGiris.Visible = btnSayim.Visible = Oturum.YetkiVarMi(Yetki.StokIslem);
 
+        _btnExcelYukle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
+        _btnExcelYukle.Top = btnYenile.Top;
+        _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
+        pnlUst.Controls.Add(_btnExcelYukle);
+
         int x = btnYeni.Left;
-        foreach (var buton in new[] { btnYeni, btnDuzenle, btnStokGiris, btnSayim, btnYenile, btnExcel })
+        foreach (var buton in new[] { btnYeni, btnDuzenle, btnStokGiris, btnSayim, _btnExcelYukle, btnYenile, btnExcel })
         {
             if (!buton.Visible) continue;
             buton.Left = x;
@@ -169,6 +178,24 @@ public partial class UrunListeKontrol : TemelKontrol
             form.ShowDialog(FindForm());
 
         await ListeyiYukleAsync(satir.Id);
+    }
+
+    // Excel'den toplu ürün yükleme. En az bir ürün eklendiyse liste yenilenir.
+    private async Task ExceldenYukleAsync()
+    {
+        if (_kategoriler.Count == 0)
+        {
+            Hata("Önce en az bir kategori tanımlanmalı (Yönetim → Tanımlar).");
+            return;
+        }
+
+        bool eklendi;
+        using (var form = new TopluYuklemeForm(bayiMi: false))
+        {
+            form.ShowDialog(FindForm());
+            eklendi = form.KayitEklendi;
+        }
+        if (eklendi) await ListeyiYukleAsync();
     }
 
     private async void btnYeni_Click(object sender, EventArgs e) => await DuzenleAsync(new Urun());
