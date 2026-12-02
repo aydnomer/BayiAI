@@ -63,7 +63,27 @@ public partial class AnaForm : TemelForm
         }),
     };
 
+    // Menü ikonları (DevExpress'in hazır SVG ikon kütüphanesinden). Anahtar: grup adı veya ekran anahtarı.
+    private static readonly Dictionary<string, string> Ikonlar = new()
+    {
+        ["Genel"] = "icon%20builder/actions_home", ["AnaSayfa"] = "icon%20builder/actions_home",
+        ["Satış"] = "business%20objects/bo_sale", ["Siparisler"] = "business%20objects/bo_order",
+        ["SiparisOnay"] = "icon%20builder/actions_checkcircled", ["Sevkiyat"] = "icon%20builder/actions_send",
+        ["Bayiler"] = "business%20objects/bo_customer", ["Cari"] = "icon%20builder/business_briefcase",
+        ["Stok"] = "business%20objects/bo_product", ["Urunler"] = "business%20objects/bo_product",
+        ["Muhasebe"] = "icon%20builder/business_calculator", ["Faturalar"] = "business%20objects/bo_invoice",
+        ["Tahsilatlar"] = "icon%20builder/business_cash", ["KasaBanka"] = "icon%20builder/business_bank",
+        ["Masraflar"] = "icon%20builder/business_creditcard",
+        ["Raporlar"] = "icon%20builder/business_report", ["YapayZeka"] = "icon%20builder/business_idea",
+        ["Yönetim"] = "icon%20builder/actions_settings", ["Kullanicilar"] = "business%20objects/bo_user",
+        ["Tanimlar"] = "business%20objects/bo_category", ["FirmaAyarlari"] = "business%20objects/bo_organization",
+        ["Loglar"] = "business%20objects/bo_audit_changehistory",
+    };
+
     private readonly OturumBilgisi _oturum;
+    private readonly LabelControl _lblRol = new();          // Üst bardaki rol rozeti ("Yönetici")
+    private readonly Panel _ustCizgi = new() { Dock = DockStyle.Bottom, Height = 1, BackColor = Tema.Kenarlik };
+    private readonly SimpleButton _btnMenu = new() { Text = "≡", ToolTip = "Menüyü daralt / genişlet" };   // Sol menüyü daraltır
 
     public AnaForm()
     {
@@ -71,29 +91,195 @@ public partial class AnaForm : TemelForm
         // OturumBilgisi program boyunca tek (Singleton), doğrudan ana depodan alınabilir.
         // Tasarım ekranında Program.Servisler boş olduğu için orada çalıştırmıyoruz.
         _oturum = Program.Servisler?.GetRequiredService<OturumBilgisi>() ?? new OturumBilgisi();
+        MenuGorunumu();
+        UstBarGorunumu();
     }
 
     private async void AnaForm_Load(object sender, EventArgs e)
     {
-        lblKullanici.Text = $"{_oturum.AdSoyad}   •   {RolAdi(_oturum.Rol)}";
+        lblKullanici.Text = _oturum.AdSoyad ?? "";
+        _lblRol.Text = RolAdi(_oturum.Rol);
+        _lblRol.Visible = _lblRol.Text.Length > 0;
+        UstBarYerlesimi();
         MenuyuOlustur();
         await AnaSayfaGosterAsync();
+    }
+
+    // ---------- SOL MENÜ GÖRÜNÜMÜ ----------
+    // Koyu lacivert zemin, soluk gri grup başlıkları, kırık beyaz satırlar, seçili satırda solda mavi şerit.
+    // Üstteki ≡ düğmesiyle menü daraltılabilir (sadece ikonlar kalır).
+    private void MenuGorunumu()
+    {
+        var g = accMenu.Appearance;
+        g.AccordionControl.BackColor = Tema.MenuZemin;
+        g.AccordionControl.Options.UseBackColor = true;
+
+        Durum(g.Group.Normal, Tema.MenuGrupYazi, Tema.KalinYazi(9F));
+        Durum(g.Group.Hovered, Tema.MenuYazi, Tema.KalinYazi(9F));
+        Durum(g.Group.Pressed, Tema.MenuYazi, Tema.KalinYazi(9F));
+        Durum(g.Item.Normal, Tema.MenuYazi, Tema.Yazi(10.5F));
+        Durum(g.Item.Hovered, Color.White, Tema.Yazi(10.5F));
+        Durum(g.Item.Pressed, Color.White, Tema.Yazi(10.5F));
+
+        accMenu.AllowItemSelection = true;
+        accMenu.ShowGroupExpandButtons = false;   // Koyu zeminde oklar görünmüyordu; grup başlığına tıklamak zaten açıp kapatır
+        accMenu.ScrollBarMode = ScrollBarMode.Touch;   // Kaydırma çubuğu sadece gerektiğinde, ince olarak görünsün
+        accMenu.OptionsMinimizing.AllowMinimizeMode = DevExpress.Utils.DefaultBoolean.True;
+        accMenu.OptionsMinimizing.NormalWidth = accMenu.Width;
+        accMenu.CustomDrawElement += MenuOgesiCiz;
+        accMenu.MouseLeave += (_, _) => accMenu.Invalidate();
+    }
+
+    private static void Durum(DevExpress.Utils.AppearanceObject a, Color yazi, Font font)
+    {
+        a.ForeColor = yazi;
+        a.Font = font;
+        a.Options.UseForeColor = true;
+        a.Options.UseFont = true;
+    }
+
+    // Menü satırlarını kendimiz çiziyoruz: Tema hangi olursa olsun zemin koyu kalsın, seçili satırda mavi şerit olsun.
+    private void MenuOgesiCiz(object? sender, CustomDrawElementEventArgs e)
+    {
+        var kutu = e.ObjectInfo.HeaderBounds;
+        bool secili = e.Element == accMenu.SelectedElement && e.Element.Style == ElementStyle.Item;
+        bool uzerinde = kutu.Contains(accMenu.PointToClient(MousePosition));
+
+        Color zemin = secili || (uzerinde && e.Element.Style == ElementStyle.Item) ? Tema.MenuUzerinde : Tema.MenuZemin;
+        e.Cache.FillRectangle(zemin, kutu);
+        if (secili)
+            e.Cache.FillRectangle(Tema.Vurgu, new Rectangle(kutu.X, kutu.Y, Olcekleme.Px(accMenu, 4), kutu.Height));
+
+        e.DrawImage();
+        e.DrawText();
+        e.DrawExpandCollapseButton();
+        e.Handled = true;
+    }
+
+    // Menü öğesinin ikonu: Menü yazı rengine boyanır (koyu zeminde net görünsün).
+    private static void IkonVer(AccordionControlElement oge, string anahtar)
+    {
+        if (!Ikonlar.TryGetValue(anahtar, out var yol)) return;
+        try
+        {
+            oge.ImageOptions.SvgImage = DevExpress.Images.ImageResourceCache.Default.GetSvgImage($"svgimages/{yol}.svg");
+            oge.ImageOptions.SvgImageSize = new Size(20, 20);
+            oge.ImageOptions.SvgImageColorizationMode = DevExpress.Utils.SvgImageColorizationMode.Full;
+        }
+        catch
+        {
+            // İkon bulunamazsa menü ikonsuz da çalışır.
+        }
+    }
+
+    // ---------- ÜST BAR ----------
+    // Beyaz zemin, alt kenarda ince çizgi; solda kullanıcı adı + rol rozeti, sağda Şifre Değiştir ve kırmızı Çıkış Yap.
+    private void UstBarGorunumu()
+    {
+        pnlUst.Appearance.BackColor = Tema.Kart;
+        pnlUst.Appearance.Options.UseBackColor = true;
+        pnlUst.Height = Olcekleme.Px(this, 60);
+        pnlUst.Controls.Add(_ustCizgi);
+
+        lblKullanici.Appearance.Font = Tema.KalinYazi(11F);
+        lblKullanici.Appearance.ForeColor = Tema.SayfaBasligiYazi;
+        lblKullanici.Appearance.Options.UseForeColor = true;
+
+        // Rol rozeti: açık mavi zemin, koyu mavi yazı.
+        _lblRol.AutoSizeMode = LabelAutoSizeMode.Default;
+        _lblRol.Padding = new Padding(10, 3, 10, 3);
+        _lblRol.Appearance.Font = Tema.KalinYazi(9F);
+        _lblRol.Appearance.ForeColor = Tema.VurguKoyu;
+        _lblRol.Appearance.BackColor = Tema.MaviAcik;
+        _lblRol.Appearance.Options.UseFont = true;
+        _lblRol.Appearance.Options.UseForeColor = true;
+        _lblRol.Appearance.Options.UseBackColor = true;
+        pnlUst.Controls.Add(_lblRol);
+
+        // Menü daraltma düğmesi: Basınca menüde sadece ikonlar kalır, içerik alanı genişler.
+        _btnMenu.Size = new Size(Olcekleme.Px(this, 40), Olcekleme.Px(this, 36));
+        _btnMenu.Appearance.Font = Tema.Yazi(14F);
+        _btnMenu.Appearance.Options.UseFont = true;
+        _btnMenu.Cursor = Cursors.Hand;
+        Gorunum.DugmeRengi(_btnMenu, DugmeTuru.Ikincil);
+        _btnMenu.Click += (_, _) => accMenu.OptionsMinimizing.State =
+            accMenu.OptionsMinimizing.State == AccordionControlState.Normal ? AccordionControlState.Minimized : AccordionControlState.Normal;
+        pnlUst.Controls.Add(_btnMenu);
+
+        foreach (var b in new[] { btnSifreDegistir, btnCikis })
+        {
+            b.AutoSize = true;
+            b.MinimumSize = b.Size;
+            b.Padding = Tema.DugmeIcBosluk;
+            b.Cursor = Cursors.Hand;
+            b.Appearance.Font = Tema.Yazi(10F);
+            b.Appearance.Options.UseFont = true;
+        }
+        Gorunum.DugmeRengi(btnSifreDegistir, DugmeTuru.Ikincil);
+        Gorunum.DugmeRengi(btnCikis, DugmeTuru.Tehlike);
+        IkonVer(btnSifreDegistir, "Kullanicilar");
+
+        pnlIcerik.Appearance.BackColor = Tema.Zemin;
+        pnlIcerik.Appearance.Options.UseBackColor = true;
+
+        pnlUst.Resize += (_, _) => UstBarYerlesimi();
+    }
+
+    private static void IkonVer(SimpleButton b, string anahtar)
+    {
+        if (!Ikonlar.TryGetValue(anahtar, out var yol)) return;
+        try
+        {
+            b.ImageOptions.SvgImage = DevExpress.Images.ImageResourceCache.Default.GetSvgImage($"svgimages/{yol}.svg");
+            b.ImageOptions.SvgImageSize = new Size(16, 16);
+        }
+        catch { }
+    }
+
+    // Üst bardaki parçaları dikeyde ortalar: Kullanıcı adı ve rozet solda, düğmeler sağda.
+    private void UstBarYerlesimi()
+    {
+        int bosluk = Olcekleme.Px(this, 12);
+        int orta(Control c) => Math.Max(0, (pnlUst.Height - _ustCizgi.Height - c.Height) / 2);
+
+        _btnMenu.Location = new Point(Olcekleme.Px(this, 12), orta(_btnMenu));
+        lblKullanici.Location = new Point(_btnMenu.Right + bosluk, orta(lblKullanici));
+        _lblRol.Location = new Point(lblKullanici.Right + bosluk, orta(_lblRol));
+
+        btnCikis.Location = new Point(pnlUst.Width - btnCikis.Width - Olcekleme.Px(this, 16), orta(btnCikis));
+        btnSifreDegistir.Location = new Point(btnCikis.Left - btnSifreDegistir.Width - Olcekleme.Px(this, 8), orta(btnSifreDegistir));
     }
 
     // Menüyü yetkilere göre oluşturur. Hiç yetkili satırı olmayan grup gösterilmez.
     private void MenuyuOlustur()
     {
         accMenu.Elements.Clear();
+        var tr = new System.Globalization.CultureInfo("tr-TR");
         foreach (var (grupAdi, ogeler) in MenuTanimi)
         {
             var gorunenler = ogeler.Where(o => o.Yetki is null || _oturum.YetkiVarMi(o.Yetki.Value)).ToList();
             if (gorunenler.Count == 0) continue;
 
-            var grup = new AccordionControlElement { Text = grupAdi, Style = ElementStyle.Group, Expanded = true };
+            // Grup başlıkları büyük harfle (SATIŞ, STOK...): Bölümler satırlardan net ayrılsın.
+            var grup = new AccordionControlElement { Text = grupAdi.ToUpper(tr), Style = ElementStyle.Group, Expanded = true, Hint = grupAdi };
+            IkonVer(grup, grupAdi);
             foreach (var oge in gorunenler)
-                grup.Elements.Add(new AccordionControlElement { Text = oge.Ad, Style = ElementStyle.Item, Tag = oge });
+            {
+                var satir = new AccordionControlElement { Text = oge.Ad, Style = ElementStyle.Item, Tag = oge, Hint = oge.Ad };
+                IkonVer(satir, oge.Ekran);
+                grup.Elements.Add(satir);
+            }
             accMenu.Elements.Add(grup);
         }
+        MenuSec("AnaSayfa");
+    }
+
+    // Açık ekranın menü satırını seçili (mavi şeritli) gösterir.
+    private void MenuSec(string ekran)
+    {
+        var satir = accMenu.Elements.SelectMany(g => g.Elements).FirstOrDefault(s => s.Tag is MenuOgesi o && o.Ekran == ekran);
+        if (satir != null) accMenu.SelectedElement = satir;
+        accMenu.Invalidate();
     }
 
     private async void accMenu_ElementClick(object sender, ElementClickEventArgs e)
@@ -104,6 +290,7 @@ public partial class AnaForm : TemelForm
 
     private async Task EkranAcAsync(MenuOgesi oge)
     {
+        MenuSec(oge.Ekran);   // Ana sayfadaki bir kutudan açılsa da menüde doğru satır seçili görünsün
         switch (oge.Ekran)
         {
             case "AnaSayfa":
