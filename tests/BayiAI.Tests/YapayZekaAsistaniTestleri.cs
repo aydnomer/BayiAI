@@ -236,4 +236,83 @@ public class YapayZekaAsistaniTestleri
         Assert.False(sonuc.Basarili);
         Assert.Equal(0, _ai.SoruSayisi);
     }
+
+    // ---------- STOK VERİSİ VE MARKDOWN TEMİZLİĞİ ----------
+
+    [Fact]
+    public async Task SoruSor_StokListesiCoktanAzaSiraliGonderilir()
+    {
+        // Su: 50 adet (kurucuda), Çay: 0 adet. Bir ürün daha: 120 adet, kritik seviye 10.
+        var seker = TestYardimci.IdVer(new Urun { UrunKodu = "SEK-1", Ad = "Şeker 1 kg", ListeFiyati = 50, KdvOrani = 20, KategoriId = 1, KritikStok = 10 }, 3);
+        seker.StokGir(120);
+        _urunler.Kayitlar.Add(seker);
+        // Pasif ürün listeye girmemeli.
+        var pasif = TestYardimci.IdVer(new Urun { UrunKodu = "ESKI-1", Ad = "Eski ürün", KategoriId = 1, AktifMi = false }, 4);
+        pasif.StokGir(999);
+        _urunler.Kayitlar.Add(pasif);
+
+        var sonuc = await _asistan.SoruSorAsync("Ürünleri stok sayısıyla çoktan aza sırala");
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        string mesaj = _ai.SonMesaj!;
+        Assert.Contains("- SEK-1 Şeker 1 kg: 120 Adet (kritik seviye 10)", mesaj);
+        Assert.Contains("- SU-05 Su 5 L: 50 Adet", mesaj);
+        Assert.Contains("- CAY-1 Çay 1 kg: 0 Adet", mesaj);
+        Assert.DoesNotContain("ESKI-1", mesaj);
+        Assert.Contains("Aktif ürün sayısı: 3", mesaj);
+
+        // Sıralama: Şeker (120) → Su (50) → Çay (0)
+        int seker_ = mesaj.IndexOf("SEK-1"), su = mesaj.IndexOf("SU-05 Su 5 L: 50"), cay = mesaj.IndexOf("CAY-1 Çay 1 kg: 0");
+        Assert.True(seker_ < su && su < cay, "Stok listesi çoktan aza sıralı olmalı.");
+
+        // Çay (0 ≤ 0) kritik başlığının altında da görünmeli.
+        string kritikBolum = mesaj[mesaj.IndexOf("Kritik stok seviyesinde")..];
+        Assert.Contains("CAY-1", kritikBolum);
+        Assert.DoesNotContain("SEK-1", kritikBolum);
+
+        Assert.Contains("Markdown", _ai.SonTalimat);
+    }
+
+    [Fact]
+    public async Task SoruSor_CokUrunVarsa_IlkVeSonUrunlerGonderilir()
+    {
+        _urunler.Kayitlar.Clear();
+        for (int i = 1; i <= 60; i++)
+        {
+            var u = TestYardimci.IdVer(new Urun { UrunKodu = $"U{i:000}", Ad = $"Ürün {i}", KategoriId = 1 }, i);
+            u.StokGir(i * 10);   // U060 en çok, U001 en az
+            _urunler.Kayitlar.Add(u);
+        }
+
+        await _asistan.SoruSorAsync("Stoklar nasıl?");
+
+        string mesaj = _ai.SonMesaj!;
+        Assert.Contains("U060", mesaj);          // En çok stoklu
+        Assert.Contains("U021", mesaj);          // 40. sıradaki
+        Assert.DoesNotContain("U020 ", mesaj);   // Aradaki ürünler gönderilmez
+        Assert.Contains("U010", mesaj);          // En az stoklu 10'un en üstü
+        Assert.Contains("U001", mesaj);
+        Assert.Contains("toplam 60 ürün", mesaj);
+    }
+
+    [Fact]
+    public async Task Cevaptaki_KalinIsaretleri_Temizlenir()
+    {
+        _ai.Cevap = "Stok için **Stok Durum Raporu**'nu inceleyin.";
+
+        var sonuc = await _asistan.SoruSorAsync("Stok?");
+
+        Assert.Equal("Stok için Stok Durum Raporu'nu inceleyin.", sonuc.Veri);
+    }
+
+    [Theory]
+    [InlineData("**Kalın** metin", "Kalın metin")]
+    [InlineData("## Başlık\nSatır", "Başlık\nSatır")]
+    [InlineData("5 * 3 = 15", "5 * 3 = 15")]
+    [InlineData("URUN_01 kodu", "URUN_01 kodu")]
+    [InlineData("", "")]
+    public void MarkdownTemizle_BeklenenSonucuVerir(string girdi, string beklenen)
+    {
+        Assert.Equal(beklenen, YapayZekaMetni.MarkdownTemizle(girdi));
+    }
 }

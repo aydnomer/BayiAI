@@ -34,6 +34,12 @@ public record UrunSatisOzeti(string UrunKodu, string UrunAd, int Miktar, decimal
 // Bayi risk raporunun bir satırı. DolulukYuzde: Bakiye, risk limitinin yüzde kaçı? (Limit yoksa null.)
 public record BayiRiskSatiri(int BayiId, string Unvan, decimal Bakiye, decimal VadesiGecen, decimal RiskLimiti, decimal? DolulukYuzde);
 
+// Stok durum raporunun bir satırı. KritikMi: Stok, kritik seviyede veya altında mı?
+public record UrunStokSatiri(string UrunKodu, string UrunAd, string Birim, int StokMiktari, int KritikStok)
+{
+    public bool KritikMi => StokMiktari <= KritikStok;
+}
+
 // Aylık satış grafiği için: Ay (1-12) ve o ayın sipariş toplamı.
 public record AylikSatis(int Ay, decimal Tutar);
 
@@ -139,6 +145,21 @@ public class RaporServisi : ServisBase
             .ToList();
 
         return IslemSonucu<List<UrunSatisOzeti>>.Basari(liste);
+    }
+
+    // Stok durum raporu: Aktif ürünler, stoğu en çok olan en üstte (eşitse ürün koduna göre).
+    public async Task<IslemSonucu<List<UrunStokSatiri>>> StokDurumuAsync()
+    {
+        if (YetkiHatasi(Yetki.Raporlar) is string hata) return IslemSonucu<List<UrunStokSatiri>>.Hata(hata);
+
+        var urunler = await _urunler.ListeleAsync(x => x.AktifMi);
+        var liste = urunler
+            .OrderByDescending(x => x.StokMiktari)
+            .ThenBy(x => x.UrunKodu)
+            .Select(x => new UrunStokSatiri(x.UrunKodu, x.Ad, x.Birim, x.StokMiktari, x.KritikStok))
+            .ToList();
+
+        return IslemSonucu<List<UrunStokSatiri>>.Basari(liste);
     }
 
     // Seçilen yılın 12 ayının sipariş toplamları (grafik için). Sipariş olmayan ay 0 gelir.
