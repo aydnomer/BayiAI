@@ -160,4 +160,34 @@ public class RaporServisiTestleri
         Assert.False(sonuc.Basarili);
         Assert.True(anaEkran.Basarili);   // Ana ekran özeti herkese açık
     }
+
+    [Fact]
+    public async Task AnaEkranOzeti_TahsilatStokDegeriVeLimitAsimi()
+    {
+        FaturaKes(suAdedi: 20, vadeGun: -5);   // 20 × 120 = 2400 TL borç, vadesi geçmiş. Limit 2000 → aşıldı.
+        _cariHareketler.EkleAsync(new CariHareket(1, CariIslemTipi.Tahsilat, 0, 300, tarih: DateTime.Today));            // Bugün
+        _cariHareketler.EkleAsync(new CariHareket(1, CariIslemTipi.Tahsilat, 0, 100, tarih: DateTime.Today.AddDays(-3))); // Bugün değil
+
+        var o = (await _servis.AnaEkranOzetiAsync()).Veri!;
+
+        Assert.Equal(300m, o.BugunTahsilat);
+        Assert.Equal(50 * 100m + 3 * 200m, o.StokDegeri);   // Pasif ürün sayılmaz
+        Assert.Equal(1, o.AktifBayiSayisi);
+        Assert.Equal(0, o.LimitAsanBayiSayisi);             // 2400 - 400 = 2000: limite eşit, aşmadı
+        Assert.Single(o.VadesiGecenBayiler);
+        Assert.Equal(3, o.SonIslemler.Count);
+        Assert.True(o.SonIslemler[0].Tarih >= o.SonIslemler[1].Tarih);   // En yenisi üstte
+        Assert.Equal("Ak Ticaret", o.SonIslemler[0].Bayi);
+    }
+
+    [Fact]
+    public async Task AnaEkranOzeti_LimitAsanBayiSayilir()
+    {
+        FaturaKes(suAdedi: 20, vadeGun: 30);   // 2400 TL > 2000 TL limit
+
+        var o = (await _servis.AnaEkranOzetiAsync()).Veri!;
+
+        Assert.Equal(1, o.LimitAsanBayiSayisi);
+        Assert.Empty(o.VadesiGecenBayiler);    // Vadesi gelmedi
+    }
 }

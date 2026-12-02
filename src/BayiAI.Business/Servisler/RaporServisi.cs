@@ -14,7 +14,19 @@ public record AnaEkranOzeti(
     int SevkBekleyen,             // Onaylanmış ama henüz sevk edilmemiş siparişler
     int KritikStokSayisi,         // Stoğu kritik seviyede veya altında olan aktif ürün sayısı
     decimal ToplamAlacak,         // Bayilerin bize toplam borcu
-    decimal VadesiGecenAlacak);   // Bunun vadesi geçmiş kısmı
+    decimal VadesiGecenAlacak)    // Bunun vadesi geçmiş kısmı
+{
+    // Aşağıdakiler sonradan eklendi. Kurucuya değil, { ... } ile atanır (eski kod bozulmasın diye).
+    public decimal BugunTahsilat { get; init; }                 // Bugün yapılan tahsilatların toplamı
+    public decimal StokDegeri { get; init; }                    // Aktif ürünlerin stok × liste fiyatı toplamı
+    public int AktifBayiSayisi { get; init; }
+    public int LimitAsanBayiSayisi { get; init; }               // Bakiyesi risk limitini aşan bayi sayısı
+    public List<BayiRiskSatiri> VadesiGecenBayiler { get; init; } = new();   // En çok gecikeni en üstte
+    public List<SonIslem> SonIslemler { get; init; } = new();              // En yenisi en üstte
+}
+
+// Ana ekrandaki "Son işlemler" listesinin bir satırı.
+public record SonIslem(DateTime Tarih, string Bayi, string Islem, decimal Tutar);
 
 // "En çok satan ürünler" raporunun bir satırı.
 public record UrunSatisOzeti(string UrunKodu, string UrunAd, int Miktar, decimal Tutar);
@@ -57,10 +69,14 @@ public class RaporServisi : ServisBase
         var bugunkuler = await _siparisler.ListeleAsync(x => x.SiparisTarihi >= bugun && x.SiparisTarihi < yarin &&
                                                             x.Durum != SiparisDurumu.Iptal);
         var bekleyenler = await _siparisler.ListeleAsync(x => x.Durum == SiparisDurumu.Beklemede || x.Durum == SiparisDurumu.Onaylandi);
-        var kritikler = await _urunler.ListeleAsync(x => x.AktifMi && x.StokMiktari <= x.KritikStok);
+        var aktifUrunler = await _urunler.ListeleAsync(x => x.AktifMi);
+        var kritikler = aktifUrunler.Where(x => x.StokMiktari <= x.KritikStok).ToList();
+        var bayiler = await _bayiler.ListeleAsync();
+        var hareketler = await _cariHareketler.ListeleAsync();
 
         // Bayi bazında bakiye ve vadesi geçen tutar (aşağıdaki ortak metot).
         var riskler = await BayiRiskHesaplaAsync();
+        var unvanlar = bayiler.ToDictionary(b => b.Id, b => b.Unvan);   // BayiId → Unvan
 
         var ozet = new AnaEkranOzeti(
             BugunSiparisSayisi: bugunkuler.Count,
@@ -70,10 +86,35 @@ public class RaporServisi : ServisBase
             KritikStokSayisi: kritikler.Count,
             // Math.Max(x, 0): Eksi bakiye (avans) toplam alacağı azaltmasın.
             ToplamAlacak: riskler.Sum(x => Math.Max(x.Bakiye, 0)),
-            VadesiGecenAlacak: riskler.Sum(x => x.VadesiGecen));
+            VadesiGecenAlacak: riskler.Sum(x => x.VadesiGecen))
+        {
+            BugunTahsilat = hareketler
+                .Where(x => x.IslemTipi == CariIslemTipi.Tahsilat && x.Tarih >= bugun && x.Tarih < yarin)
+                .Sum(x => x.Alacak),
+            StokDegeri = aktifUrunler.Sum(x => x.StokMiktari * x.ListeFiyati),
+            AktifBayiSayisi = bayiler.Count(x => x.AktifMi),
+            LimitAsanBayiSayisi = riskler.Count(x => x.RiskLimiti > 0 && x.Bakiye > x.RiskLimiti),
+            VadesiGecenBayiler = riskler.Where(x => x.VadesiGecen > 0)
+                                        .OrderByDescending(x => x.VadesiGecen).Take(10).ToList(),
+            // Son 10 cari hareket. Aynı andakiler için Id sırası (sonra kaydedilen üstte).
+            SonIslemler = hareketler.OrderByDescending(x => x.Tarih).ThenByDescending(x => x.Id).Take(10)
+                .Select(x => new SonIslem(x.Tarih, unvanlar.GetValueOrDefault(x.BayiId, $"Bayi {x.BayiId}"),
+                                          IslemAdi(x.IslemTipi), x.Borc > 0 ? x.Borc : x.Alacak))
+                .ToList()
+        };
 
         return IslemSonucu<AnaEkranOzeti>.Basari(ozet);
     }
+
+    // Ekranda görünecek Türkçe işlem adı.
+    private static string IslemAdi(CariIslemTipi tip) => tip switch
+    {
+        CariIslemTipi.Fatura => "Fatura",
+        CariIslemTipi.Tahsilat => "Tahsilat",
+        CariIslemTipi.Iade => "İade",
+        CariIslemTipi.Duzeltme => "Düzeltme",
+        _ => tip.ToString()
+    };
 
     // İki tarih arasında (iki gün de dahil) en çok satılan ürünler. Miktara göre sıralı.
     public async Task<IslemSonucu<List<UrunSatisOzeti>>> EnCokSatanUrunlerAsync(DateTime baslangic, DateTime bitis, int adet = 5)
