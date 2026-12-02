@@ -41,6 +41,19 @@ public class CariServisi : ServisBase
         return IslemSonucu<decimal>.Basari(hareketler.Sum(x => x.Borc - x.Alacak));
     }
 
+    // Tüm bayilerin bakiyesi tek sorguda: BayiId → bakiye. (Bayi listesindeki "Açık Bakiye" kolonu için.)
+    // Hiç hareketi olmayan bayi sözlükte yer almaz; ekranda 0 kabul edilir.
+    public async Task<IslemSonucu<Dictionary<int, decimal>>> TumBakiyelerAsync()
+    {
+        if (YetkiHatasi(Yetki.CariGoruntule) is string hata) return IslemSonucu<Dictionary<int, decimal>>.Hata(hata);
+
+        var hareketler = await _cariHareketler.ListeleAsync();
+        var bakiyeler = hareketler
+            .GroupBy(x => x.BayiId)                                   // SQL: GROUP BY BayiId
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Borc - x.Alacak));
+        return IslemSonucu<Dictionary<int, decimal>>.Basari(bakiyeler);
+    }
+
     // Cari ekstre: İki tarih arası (iki gün de dahil) hareketler, yürüyen bakiyeyle.
     public async Task<IslemSonucu<CariEkstre>> EkstreAsync(int bayiId, DateTime baslangic, DateTime bitis)
     {

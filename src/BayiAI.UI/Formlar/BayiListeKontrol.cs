@@ -17,6 +17,9 @@ public partial class BayiListeKontrol : TemelKontrol
     // Ekran hazırlanırken bölge filtresinin "değişti" olayı listeyi gereksiz yere yüklemesin diye.
     private bool _hazirlaniyor = true;
 
+    // Cari (bakiye) görme yetkisi: Yoksa bakiye ve risk kolonları hiç gösterilmez.
+    private bool _cariGorebilir;
+
     public BayiListeKontrol()
     {
         InitializeComponent();
@@ -26,6 +29,7 @@ public partial class BayiListeKontrol : TemelKontrol
     {
         if (DesignMode) return;   // Visual Studio tasarım ekranında veritabanına bağlanma.
 
+        _cariGorebilir = Oturum.YetkiVarMi(Yetki.CariGoruntule);
         KolonlariOlustur();
 
         // Satış rolü bayileri görebilir ama değiştiremez: Butonları hiç göstermiyoruz.
@@ -57,6 +61,11 @@ public partial class BayiListeKontrol : TemelKontrol
         Kolon(nameof(BayiSatiri.Eposta), "E-posta", 170);
         Kolon(nameof(BayiSatiri.IskontoOrani), "İskonto %", 80, "N2");
         Kolon(nameof(BayiSatiri.RiskLimiti), "Risk Limiti (TL)", 120, "N2");
+        if (_cariGorebilir)
+        {
+            Kolon(nameof(BayiSatiri.AcikBakiye), "Açık Bakiye (TL)", 120, "N2");
+            Kolon(nameof(BayiSatiri.RiskDoluluk), "Risk Doluluğu %", 100, "N0");
+        }
         Kolon(nameof(BayiSatiri.Durum), "Durum", 70);
     }
 
@@ -108,14 +117,24 @@ public partial class BayiListeKontrol : TemelKontrol
             var sonuc = await Servis<BayiServisi>().ListeleAsync(bolgeId: bolgeId);
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
 
+            // Bakiyeler tek sorguda gelir (her bayi için ayrı sorgu atmamak için): BayiId → bakiye.
+            Dictionary<int, decimal>? bakiyeler = null;
+            if (_cariGorebilir)
+            {
+                var bakiyeSonuc = await Servis<CariServisi>().TumBakiyelerAsync();
+                if (bakiyeSonuc.Basarili) bakiyeler = bakiyeSonuc.Veri;
+            }
+
             // Bölge adını Id'den bulmak için sözlük (Dictionary): Id → Ad.
             var bolgeAdlari = _bolgeler.ToDictionary(b => b.Id, b => b.Ad);
             var satirlar = sonuc.Veri!
-                .Select(b => new BayiSatiri(b, bolgeAdlari.GetValueOrDefault(b.BolgeId, "")))
+                .Select(b => new BayiSatiri(b, bolgeAdlari.GetValueOrDefault(b.BolgeId, ""),
+                                            bakiyeler is null ? null : bakiyeler.GetValueOrDefault(b.Id)))
                 .ToList();
 
             gridBayiler.DataSource = satirlar;
-            lblSayi.Text = $"{satirlar.Count} bayi";
+            int asan = satirlar.Count(s => s.LimitAsildi);
+            lblSayi.Text = asan > 0 ? $"{satirlar.Count} bayi • {asan} limit aşımı" : $"{satirlar.Count} bayi";
             SatiraOdaklan(odakId);
         }
         catch (Exception ex)
@@ -217,10 +236,17 @@ public partial class BayiListeKontrol : TemelKontrol
         }
     }
 
-    // Pasif bayilerin satırını gri göster.
+    // Risk limitini aşan bayi kırmızı, pasif bayi gri görünür. (Kırmızı öncelikli: pasif olsa da borcu takip edilmeli.)
     private void gvBayiler_RowStyle(object sender, RowStyleEventArgs e)
     {
-        if (gvBayiler.GetRow(e.RowHandle) is BayiSatiri { AktifMi: false })
+        if (gvBayiler.GetRow(e.RowHandle) is not BayiSatiri satir) return;
+
+        if (satir.LimitAsildi)
+        {
+            e.Appearance.ForeColor = Color.Firebrick;
+            e.Appearance.Options.UseForeColor = true;
+        }
+        else if (!satir.AktifMi)
         {
             e.Appearance.ForeColor = Color.Gray;
             e.Appearance.Options.UseForeColor = true;
@@ -232,10 +258,12 @@ public partial class BayiListeKontrol : TemelKontrol
 // public: DevExpress tablosu özellikleri okuyabilsin diye.
 public sealed class BayiSatiri
 {
-    public BayiSatiri(Bayi bayi, string bolgeAdi)
+    // acikBakiye: null ise kullanıcının cari görme yetkisi yok demektir.
+    public BayiSatiri(Bayi bayi, string bolgeAdi, decimal? acikBakiye = null)
     {
         Bayi = bayi;
         BolgeAdi = bolgeAdi;
+        AcikBakiye = acikBakiye;
     }
 
     public Bayi Bayi { get; }
@@ -251,6 +279,15 @@ public sealed class BayiSatiri
     public decimal RiskLimiti => Bayi.RiskLimiti;
     public bool AktifMi => Bayi.AktifMi;
     public string Durum => Bayi.AktifMi ? "Aktif" : "Pasif";
+
+    // Artı: bayi bize borçlu. Eksi: bayi fazla ödemiş (avans).
+    public decimal? AcikBakiye { get; }
+
+    // Risk limitinin yüzde kaçı dolu. Limit 0 ise (limitsiz) hesaplanmaz.
+    public decimal? RiskDoluluk =>
+        AcikBakiye is decimal b && RiskLimiti > 0 ? Math.Round(b / RiskLimiti * 100, 0) : null;
+
+    public bool LimitAsildi => AcikBakiye is decimal b && RiskLimiti > 0 && b > RiskLimiti;
 }
 
 // Bölge filtresindeki bir seçenek. Id = 0: "Tüm bölgeler".

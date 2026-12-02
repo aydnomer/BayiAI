@@ -126,4 +126,27 @@ public class CariServisiTestleri
 
         Assert.False(sonuc.Basarili);
     }
+
+    [Fact]
+    public async Task TumBakiyeler_HerBayiIcinAyriHesaplanir()
+    {
+        var sonuc = await _servis.TumBakiyelerAsync();
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(1000m, sonuc.Veri![1]);   // Ak Ticaret
+        Assert.Equal(9999m, sonuc.Veri[2]);    // Mavi Gıda
+        Assert.Equal(2, sonuc.Veri.Count);
+    }
+
+    [Fact]
+    public async Task TumBakiyeler_DepoRoluGoremez()
+    {
+        var oturum = new OturumBilgisi();
+        oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Depo", KullaniciAdi = "depo", Rol = KullaniciRolu.Depo }, 2), _saat.GetUtcNow().DateTime);
+        var servis = new CariServisi(_cariHareketler, _bayiler, new IslemLogServisi(_loglar, oturum, _saat), oturum, _saat);
+
+        var sonuc = await servis.TumBakiyelerAsync();
+
+        Assert.False(sonuc.Basarili);
+    }
 }
