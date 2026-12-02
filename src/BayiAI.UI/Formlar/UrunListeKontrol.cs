@@ -43,18 +43,13 @@ public partial class UrunListeKontrol : TemelKontrol
         btnStokGiris.Visible = btnSayim.Visible = Oturum.YetkiVarMi(Yetki.StokIslem);
 
         _btnExcelYukle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
-        _btnExcelYukle.Top = btnYenile.Top;
         _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
-        pnlUst.Controls.Add(_btnExcelYukle);
 
-        int x = btnYeni.Left;
-        foreach (var buton in new[] { btnYeni, btnDuzenle, btnStokGiris, btnSayim, _btnExcelYukle, btnYenile, btnExcel })
-        {
-            if (!buton.Visible) continue;
-            buton.Left = x;
-            x = buton.Right + 6;
-        }
-        lblSayi.Left = x + 10;
+        // Üst çubuk: Sığmayan düğme alt satıra geçer (yüksek ekran ölçeğinde sağdan taşmasın). Gizli düğmeler yer kaplamaz.
+        Gorunum.AracCubugu(pnlUst, lblBaslik, lblKategori, lkpKategori, btnYeni, btnDuzenle, btnStokGiris, btnSayim, _btnExcelYukle, btnYenile, btnExcel, lblSayi);
+        lblBaslik.Appearance.ForeColor = Tema.SayfaBasligiYazi;
+        lblBaslik.Appearance.Options.UseForeColor = true;
+        lblBaslik.Padding = new Padding(0, 6, 16, 0);
     }
 
     private void KolonlariOlustur()
@@ -251,12 +246,12 @@ public partial class UrunListeKontrol : TemelKontrol
 
         if (!satir.AktifMi)
         {
-            e.Appearance.ForeColor = Color.Gray;
+            e.Appearance.ForeColor = Tema.YardimciYazi;
             e.Appearance.Options.UseForeColor = true;
         }
         else if (satir.KritikMi)
         {
-            e.Appearance.ForeColor = Color.Firebrick;
+            e.Appearance.ForeColor = Tema.Kirmizi;
             e.Appearance.Options.UseForeColor = true;
         }
     }

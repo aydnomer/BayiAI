@@ -53,18 +53,11 @@ public partial class BayiListeKontrol : TemelKontrol
 
         _btnOzelFiyat.Click += (_, _) => OzelFiyatlariAc();
         _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
-        _btnOzelFiyat.Top = _btnExcelYukle.Top = btnYenile.Top;
-        pnlUst.Controls.Add(_btnOzelFiyat);
-        pnlUst.Controls.Add(_btnExcelYukle);
-
-        int x = btnYeni.Left;
-        foreach (var buton in new[] { btnYeni, btnDuzenle, btnSil, _btnOzelFiyat, _btnExcelYukle, btnYenile, btnExcel })
-        {
-            if (!buton.Visible) continue;
-            buton.Left = x;
-            x = buton.Right + 6;
-        }
-        lblSayi.Left = x + 10;
+        // Üst çubuk: Sığmayan düğme alt satıra geçer (yüksek ekran ölçeğinde sağdan taşmasın). Gizli düğmeler yer kaplamaz.
+        Gorunum.AracCubugu(pnlUst, lblBaslik, lblBolge, lkpBolge, btnYeni, btnDuzenle, btnSil, _btnOzelFiyat, _btnExcelYukle, btnYenile, btnExcel, lblSayi);
+        lblBaslik.Appearance.ForeColor = Tema.SayfaBasligiYazi;
+        lblBaslik.Appearance.Options.UseForeColor = true;
+        lblBaslik.Padding = new Padding(0, 6, 16, 0);
     }
 
     // Tablonun kolonları. AddVisible(alan adı, başlık): BayiSatiri sınıfındaki özelliğe bağlanır.
@@ -288,12 +281,12 @@ public partial class BayiListeKontrol : TemelKontrol
 
         if (satir.LimitAsildi)
         {
-            e.Appearance.ForeColor = Color.Firebrick;
+            e.Appearance.ForeColor = Tema.Kirmizi;
             e.Appearance.Options.UseForeColor = true;
         }
         else if (!satir.AktifMi)
         {
-            e.Appearance.ForeColor = Color.Gray;
+            e.Appearance.ForeColor = Tema.YardimciYazi;
             e.Appearance.Options.UseForeColor = true;
         }
     }

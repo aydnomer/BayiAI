@@ -25,6 +25,8 @@ public class TemelKontrol : XtraUserControl
     {
         Olcekleme.KodlaKurulanaUygula(this);
         base.OnLoad(e);
+        // Ekranın Load olayında kurulan parçalar da dahil: Düğme renkleri ve tablo stili (Designer ekranları dahil).
+        if (!DesignMode) Gorunum.Guzellestir(this);
     }
 
     // Giriş yapan kullanıcı. Program boyunca tek (Singleton), doğrudan ana depodan alınır.

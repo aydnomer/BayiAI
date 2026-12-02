@@ -33,10 +33,12 @@ public class SevkForm : TemelForm
         _txtKargo.Properties.NullValuePrompt = "Kendi aracımızla gidiyorsa boş bırakın";
         _txtTakipNo.Properties.MaxLength = 50;
 
-        var alanlar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, Padding = new Padding(20, 14, 20, 0) };
+        var alanlar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Padding = new Padding(20, 14, 20, 0) };
         alanlar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         alanlar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         for (int i = 0; i < 4; i++) alanlar.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        // Boş dolgu satırı: Artan yükseklik son alan satırına eklenip "Takip no" etiketini kutusundan kaydırmasın.
+        alanlar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         var bilgi = Etiket($"Bayi: {bayi}", 10.5F, FontStyle.Bold);
         alanlar.Controls.Add(bilgi, 0, 0);

@@ -31,9 +31,26 @@ public static class Gorunum
             ? new Font(Tema.KalinYaziAilesi, boyut, stil & ~FontStyle.Bold)
             : new Font(Tema.YaziAilesi, boyut, stil);
 
-    // Düğme. genislik: En küçük genişlik; yazı uzunsa düğme kendiliğinden genişler, asla kesilmez.
-    public static SimpleButton Buton(string metin, EventHandler tikla, int genislik = 130, DugmeTuru tur = DugmeTuru.Ikincil)
+    // Düğmenin yazısından varsayılan türünü bulur. Tek bir kural seti: Tüm ekranlarda aynı iş aynı renkte görünür.
+    //   Birincil: Kaydet, Yeni..., Ekle, Onayla, Sevk et, Listele, Getir, Giriş, Gönder, Tahsilat al, Dosya seç ve yükle
+    //   Tehlike:  Sil, İptal et, Kaldır, Sıfırla, Seçiliyi çıkar, Çıkış Yap
+    //   Diğerleri (Vazgeç, Excel'e aktar, Yenile, Temizle...): İkincil
+    public static DugmeTuru TurTahmini(string? metin)
     {
+        string m = (metin ?? "").Trim().ToLower(new System.Globalization.CultureInfo("tr-TR"));
+        string[] tehlike = { "sil", "seçiliyi sil", "iptal et", "kaldır", "sıfırla", "şifre sıfırla", "seçiliyi çıkar", "çıkış yap" };
+        if (tehlike.Contains(m)) return DugmeTuru.Tehlike;
+        string[] birincilBaslangic = { "kaydet", "siparişi kaydet", "yeni", "ekle", "onayla", "sevk et", "listele", "getir", "ekstre getir",
+                                       "giriş", "gönder", "tahsilat al", "dosya seç", "risk yorumu", "satış tahmini" };
+        if (birincilBaslangic.Any(b => m == b || m.StartsWith(b + " "))) return DugmeTuru.Birincil;
+        return DugmeTuru.Ikincil;
+    }
+
+    // Düğme. genislik: En küçük genişlik; yazı uzunsa düğme kendiliğinden genişler, asla kesilmez.
+    // tur: Verilmezse yazısına göre seçilir (TurTahmini).
+    public static SimpleButton Buton(string metin, EventHandler tikla, int genislik = 130, DugmeTuru? tur = null)
+    {
+        var secilenTur = tur ?? TurTahmini(metin);
         var b = new SimpleButton
         {
             Text = metin,
@@ -44,9 +61,9 @@ public static class Gorunum
             Margin = new Padding(0, 8, 8, 0),
             Cursor = Cursors.Hand
         };
-        b.Appearance.Font = tur == DugmeTuru.Birincil ? Tema.KalinYazi(10F) : Yazi(10F);
+        b.Appearance.Font = secilenTur == DugmeTuru.Birincil ? Tema.KalinYazi(10F) : Yazi(10F);
         b.Appearance.Options.UseFont = true;
-        DugmeRengi(b, tur);
+        DugmeRengi(b, secilenTur);
         b.Click += tikla;
         return b;
     }
@@ -275,32 +292,38 @@ public static class Gorunum
         gv.CustomDrawCell += (_, e) =>
         {
             if (e.Column.FieldName != alan) return;
-            string metin = e.DisplayText ?? "";
-            if (metin.Length == 0) return;
-
-            // Önce hücrenin normal zeminini çiz (seçili satır rengi vb. korunur).
-            e.Appearance.DrawBackground(e.Cache, e.Bounds);
-
-            var (zemin, yazi) = renk(metin);
-            using var font = Tema.KalinYazi(9F);
-            var olcu = e.Cache.CalcTextSize(metin, font);
-            int yatay = (int)(10 * e.Cache.Graphics.DpiX / 96F), dikey = (int)(3 * e.Cache.Graphics.DpiY / 96F);
-            int gen = (int)olcu.Width + yatay * 2, yuk = (int)olcu.Height + dikey * 2;
-            var kutu = new Rectangle(e.Bounds.X + 6, e.Bounds.Y + (e.Bounds.Height - yuk) / 2, Math.Min(gen, e.Bounds.Width - 8), yuk);
-
-            var g = e.Cache.Graphics;
-            var eski = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var yol = YuvarlakDikdortgen(kutu, yuk / 2))
-            using (var firca = new SolidBrush(zemin))
-                g.FillPath(firca, yol);
-            g.SmoothingMode = eski;
-
-            using var yaziFirca = new SolidBrush(yazi);
-            using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-            g.DrawString(metin, font, yaziFirca, kutu, bicim);
-            e.Handled = true;
+            RozetCiz(e, renk);
         };
+    }
+
+    // Tek bir hücreyi yuvarlak köşeli renkli rozet olarak çizer.
+    private static void RozetCiz(DevExpress.XtraGrid.Views.Base.RowCellCustomDrawEventArgs e, Func<string?, (Color Zemin, Color Yazi)> renk)
+    {
+        string metin = e.DisplayText ?? "";
+        if (metin.Length == 0) return;
+
+        // Önce hücrenin normal zeminini çiz (seçili satır rengi vb. korunur).
+        e.Appearance.DrawBackground(e.Cache, e.Bounds);
+
+        var (zemin, yazi) = renk(metin);
+        using var font = Tema.KalinYazi(9F);
+        var olcu = e.Cache.CalcTextSize(metin, font);
+        int yatay = (int)(10 * e.Cache.Graphics.DpiX / 96F), dikey = (int)(3 * e.Cache.Graphics.DpiY / 96F);
+        int gen = (int)olcu.Width + yatay * 2, yuk = (int)olcu.Height + dikey * 2;
+        var kutu = new Rectangle(e.Bounds.X + 6, e.Bounds.Y + (e.Bounds.Height - yuk) / 2, Math.Min(gen, e.Bounds.Width - 8), yuk);
+
+        var g = e.Cache.Graphics;
+        var eski = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var yol = YuvarlakDikdortgen(kutu, yuk / 2))
+        using (var firca = new SolidBrush(zemin))
+            g.FillPath(firca, yol);
+        g.SmoothingMode = eski;
+
+        using var yaziFirca = new SolidBrush(yazi);
+        using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+        g.DrawString(metin, font, yaziFirca, kutu, bicim);
+        e.Handled = true;
     }
 
     private static GraphicsPath YuvarlakDikdortgen(Rectangle r, int yaricap)
@@ -313,6 +336,148 @@ public static class Gorunum
         yol.AddArc(r.X, r.Bottom - cap, cap, cap, 90, 90);
         yol.CloseFigure();
         return yol;
+    }
+
+    // ---------- ORTAK GÜZELLEŞTİRİCİ ----------
+    // Ekran/pencere yüklenirken (TemelKontrol / TemelForm) bir kez çalışır; Designer'la çizilmiş ekranlar dahil:
+    //   - Rengi ayarlanmamış düğmeler yazısına göre Birincil / İkincil / Tehlike rengini alır.
+    //   - Tüm tablolar ortak stili alır: ferah satır, sağa hizalı sayılar, "Durum" sütunlarında renkli rozet.
+    // Olay bağlantılarına (Click, RowStyle...) dokunmaz; sadece görünümü değiştirir.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _islenenler = new();
+
+    public static void Guzellestir(Control kok)
+    {
+        foreach (var c in AltKontroller(kok))
+        {
+            if (_islenenler.TryGetValue(c, out _)) continue;
+            switch (c)
+            {
+                case SimpleButton b when !b.Appearance.Options.UseBackColor:
+                    _islenenler.Add(c, true);
+                    DugmeRengi(b, TurTahmini(b.Text));
+                    if (TurTahmini(b.Text) == DugmeTuru.Birincil) { b.Appearance.Font = Tema.KalinYazi(b.Appearance.Font?.Size ?? 10F); b.Appearance.Options.UseFont = true; }
+                    b.Cursor = Cursors.Hand;
+                    break;
+                case GridControl g:
+                    _islenenler.Add(c, true);
+                    foreach (var gv in g.ViewCollection.OfType<GridView>())
+                        TabloyuGuzellestir(gv);
+                    break;
+            }
+        }
+    }
+
+    // Bir tabloya ortak stili uygular (Gorunum.Tablo ile yapılmamış tablolar için de).
+    public static void TabloyuGuzellestir(GridView gv)
+    {
+        if (_islenenler.TryGetValue(gv, out _)) return;
+        _islenenler.Add(gv, true);
+        TabloStili(gv);
+
+        // Sayı sütunları (tutar, miktar) sağa hizalı: Sütunun veri türü ancak veri bağlanınca belli olur, o yüzden hücre çizilirken bakılır.
+        gv.RowCellDefaultAlignment += (_, e) =>
+        {
+            if (!SayiMi(e.Column.ColumnType)) return;
+            e.HorzAlignment = HorzAlignment.Far;
+            if (e.Column.AppearanceHeader.TextOptions.HAlignment != HorzAlignment.Far)
+            {
+                e.Column.AppearanceHeader.TextOptions.HAlignment = HorzAlignment.Far;
+                e.Column.AppearanceHeader.Options.UseTextOptions = true;
+            }
+        };
+
+        // "Durum" / "Stok Durumu" gibi sütunlar renkli rozet olarak çizilir.
+        gv.CustomDrawCell += (_, e) =>
+        {
+            if (e.Handled || !DurumSutunuMu(e.Column)) return;
+            RozetCiz(e, DurumRengi);
+        };
+    }
+
+    private static bool SayiMi(Type? t)
+    {
+        t = t is null ? null : Nullable.GetUnderlyingType(t) ?? t;
+        return t == typeof(decimal) || t == typeof(int) || t == typeof(long) || t == typeof(double) || t == typeof(float) || t == typeof(short);
+    }
+
+    private static bool DurumSutunuMu(DevExpress.XtraGrid.Columns.GridColumn s) =>
+        (s.FieldName.EndsWith("Durum") || s.FieldName.EndsWith("Durumu") || s.Caption.Contains("Durum"))
+        && (s.ColumnType == typeof(string) || s.ColumnType.IsEnum || Nullable.GetUnderlyingType(s.ColumnType)?.IsEnum == true);
+
+    private static IEnumerable<Control> AltKontroller(Control kok)
+    {
+        foreach (Control c in kok.Controls)
+        {
+            yield return c;
+            foreach (var alt in AltKontroller(c)) yield return alt;
+        }
+    }
+
+    // ---------- ARAÇ ÇUBUĞU (sarılan) ----------
+    // Designer'la mutlak konumlarla dizilmiş bir üst çubuğu, sığmayan öğesi alt satıra geçen bir akışa çevirir.
+    // Kontroller aynı nesneler olarak kalır (olayları, isimleri değişmez); sadece yerleri değişir.
+    // Gizli (Visible = false) öğeler yer kaplamaz. Panelin yüksekliği satır sayısına göre kendiliğinden ayarlanır.
+    public static FlowLayoutPanel AracCubugu(Control panel, params Control[] sira)
+    {
+        var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(10, 6, 10, 6), BackColor = Color.Transparent };
+        foreach (var c in sira)
+        {
+            c.Parent?.Controls.Remove(c);
+            if (c is SimpleButton b)
+            {
+                b.AutoSize = true;
+                b.MinimumSize = new Size(b.Width, b.Height);
+                b.Padding = Tema.DugmeIcBosluk;
+                b.Margin = new Padding(0, 6, 8, 6);
+            }
+            else if (c is LabelControl l)
+            {
+                l.AutoSizeMode = LabelAutoSizeMode.Default;
+                l.Margin = new Padding(0, 0, 10, 0);
+                l.Padding = new Padding(0, 12, 0, 0);   // Düğmelerin yazısıyla aynı hizaya gelsin
+            }
+            else
+            {
+                c.Margin = new Padding(0, 10, 12, 6);
+            }
+            akis.Controls.Add(c);
+        }
+        panel.Controls.Add(akis);
+        akis.BringToFront();
+
+        void Yukseklik()
+        {
+            int h = AkisYuksekligi(akis);
+            if (h > 0 && Math.Abs(panel.Height - h) > 1) panel.Height = h;
+        }
+        akis.SizeChanged += (_, _) => Yukseklik();
+        akis.Layout += (_, _) => Yukseklik();
+        return akis;
+    }
+
+    // Akış panelinin, şu anki genişliğinde içeriğini kaç satıra sarıp ne kadar yükseklik isteyeceğini hesaplar.
+    // (FlowLayoutPanel.GetPreferredSize tablo içinde her öğeyi ayrı satır sayabiliyor; bu hesap güvenilir.)
+    public static int AkisYuksekligi(FlowLayoutPanel akis)
+    {
+        if (akis.Controls.Count == 0 || akis.Width <= 0) return 0;
+        int genislik = akis.ClientSize.Width - akis.Padding.Horizontal;
+        int yukseklik = akis.Padding.Vertical, satirGenisligi = 0, satirYuksekligi = 0;
+        foreach (Control c in akis.Controls)
+        {
+            if (!c.Visible && c.Parent?.Visible == true) continue;
+            var boyut = c.AutoSize ? c.GetPreferredSize(Size.Empty) : c.Size;
+            boyut = new Size(Math.Max(boyut.Width, c.MinimumSize.Width), Math.Max(boyut.Height, c.MinimumSize.Height));
+            int w = boyut.Width + c.Margin.Horizontal, h = boyut.Height + c.Margin.Vertical;
+            if (satirGenisligi > 0 && satirGenisligi + w > genislik)
+            {
+                yukseklik += satirYuksekligi;
+                satirGenisligi = 0;
+                satirYuksekligi = 0;
+            }
+            satirGenisligi += w;
+            satirYuksekligi = Math.Max(satirYuksekligi, h);
+        }
+        return yukseklik + satirYuksekligi;
     }
 
     // Tabloyu Excel'e aktarır. Kayıt penceresi açar; dosya açıksa anlaşılır hata verir.

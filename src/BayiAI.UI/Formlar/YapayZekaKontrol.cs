@@ -197,34 +197,16 @@ public class YapayZekaKontrol : TemelKontrol
     // Akış panelinin (FlowLayoutPanel) içeriği genişliğe göre kaç satıra sarıldıysa, tablodaki satırını o kadar yükseltir.
     // (AutoSize akış panelleri tablo içinde kendini daraltıp her öğeyi ayrı satıra diziyordu; bu yöntem o sorunu önler.)
     // dis: Akış paneli başka bir panelin içindeyse (boşluksuz), satır yüksekliği o dış panelin satırıdır.
-    // Yükseklik, panelin o anki GENİŞLİĞİNDE kaç satıra sarılacağı ölçülerek bulunur (GetPreferredSize).
+    // Yükseklik, panelin o anki GENİŞLİĞİNDE kaç satıra sarılacağı hesaplanarak bulunur.
     private void SatiriIcerigeUydur(RowStyle satir, FlowLayoutPanel akis, Control? dis = null)
     {
         // Ekran ölçeklendikten sonra (Load) bir kez daha hesapla: Ölçekleme sabit satır yüksekliklerini de büyütüyor.
         Load += (_, _) => BeginInvoke(Uydur);
         void Uydur()
         {
-            if (akis.Controls.Count == 0 || akis.Width <= 0) return;
-            // Sarmayı kendimiz hesaplıyoruz: Öğeleri sırayla satıra diz, sığmayan alt satıra geçsin.
-            // (FlowLayoutPanel.GetPreferredSize burada her öğeyi ayrı satır sayıyordu.)
-            int genislik = akis.ClientSize.Width - akis.Padding.Horizontal;
-            int yukseklik = akis.Padding.Vertical, satirGenisligi = 0, satirYuksekligi = 0;
-            foreach (Control c in akis.Controls)
-            {
-                if (!c.Visible) continue;
-                var boyut = c.AutoSize ? c.GetPreferredSize(Size.Empty) : c.Size;
-                boyut = new Size(Math.Max(boyut.Width, c.MinimumSize.Width), Math.Max(boyut.Height, c.MinimumSize.Height));
-                int w = boyut.Width + c.Margin.Horizontal, h = boyut.Height + c.Margin.Vertical;
-                if (satirGenisligi > 0 && satirGenisligi + w > genislik)
-                {
-                    yukseklik += satirYuksekligi;
-                    satirGenisligi = 0;
-                    satirYuksekligi = 0;
-                }
-                satirGenisligi += w;
-                satirYuksekligi = Math.Max(satirYuksekligi, h);
-            }
-            yukseklik += satirYuksekligi;
+            // Sarmayı kendimiz hesaplıyoruz (Gorunum.AkisYuksekligi): Öğeler sırayla dizilir, sığmayan alt satıra geçer.
+            int yukseklik = AkisYuksekligi(akis);
+            if (yukseklik <= 0) return;
             float yeni = yukseklik + akis.Margin.Vertical + (dis?.Margin.Vertical ?? 0);
             if (Math.Abs(satir.Height - yeni) <= 1) return;
             satir.Height = yeni;

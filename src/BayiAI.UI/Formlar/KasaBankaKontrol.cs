@@ -74,7 +74,7 @@ public class KasaBankaKontrol : TemelKontrol
         {
             if (e.Column.FieldName == nameof(KasaHareketSatiri.Tutar) && e.CellValue is decimal tutar && tutar < 0)
             {
-                e.Appearance.ForeColor = Color.Firebrick;
+                e.Appearance.ForeColor = Tema.Kirmizi;
                 e.Appearance.Options.UseForeColor = true;
             }
         };
@@ -164,58 +164,17 @@ public class KasaBankaKontrol : TemelKontrol
 
     // ---------------- Görsel yardımcılar ----------------
 
-    private static SimpleButton Buton(string metin, EventHandler tikla)
-    {
-        var b = new SimpleButton { Text = metin, Size = new Size(130, 34), Margin = new Padding(0, 9, 8, 0) };
-        b.Appearance.Font = new Font("Segoe UI", 10F);
-        b.Appearance.Options.UseFont = true;
-        b.Click += tikla;
-        return b;
-    }
+    // Ortak düğme (yazıya göre büyür, türüne göre renklenir).
+    private static SimpleButton Buton(string metin, EventHandler tikla) => Gorunum.Buton(metin, tikla);
 
     // Başlık + büyük değer kutusu. deger: Sonradan doldurulacak etiket dışarı verilir.
-    private static Control Kutu(string baslik, out LabelControl deger)
-    {
-        var panel = new PanelControl { Dock = DockStyle.Fill, Margin = new Padding(6) };
-        var ic = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(12, 8, 12, 8), BackColor = Color.Transparent };
-        ic.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        ic.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        deger = Etiket("-", 22F, FontStyle.Bold);
-        ic.Controls.Add(Etiket(baslik, 11.5F, FontStyle.Bold, SonukYazi), 0, 0);
-        ic.Controls.Add(deger, 0, 1);
-        panel.Controls.Add(ic);
-        return panel;
-    }
+    // Ortak tasarım parçaları (beyaz kart, başlıklı kart, ferah tablo): Gorunum sınıfından.
+    private static Control Kutu(string baslik, out LabelControl deger) => Gorunum.Kutu(baslik, out deger);
 
-    private static GroupControl Grup(string baslik, Control icerik)
-    {
-        var grup = new GroupControl { Text = baslik, Dock = DockStyle.Fill, Margin = new Padding(6) };
-        grup.AppearanceCaption.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        grup.AppearanceCaption.Options.UseFont = true;
-        icerik.Dock = DockStyle.Fill;
-        grup.Controls.Add(icerik);
-        return grup;
-    }
+    private static GroupControl Grup(string baslik, Control icerik) => Gorunum.Grup(baslik, icerik);
 
-    // Salt okunur, sade tablo. Arama kutusu açık (yazdıkça süzer).
-    private static (GridControl, GridView) Liste()
-    {
-        var grid = new GridControl();
-        var gv = new GridView(grid);
-        grid.MainView = gv;
-        grid.ViewCollection.Add(gv);
-        gv.OptionsBehavior.Editable = false;
-        gv.OptionsView.ShowGroupPanel = false;
-        gv.OptionsView.ShowIndicator = false;
-        gv.OptionsView.ColumnAutoWidth = true;
-        gv.OptionsSelection.EnableAppearanceFocusedCell = false;
-        gv.Appearance.Row.Font = new Font("Segoe UI", 10F);
-        gv.Appearance.Row.Options.UseFont = true;
-        gv.Appearance.HeaderPanel.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        gv.Appearance.HeaderPanel.Options.UseFont = true;
-        gv.RowHeight = 26;
-        return (grid, gv);
-    }
+    // Salt okunur, sade tablo.
+    private static (GridControl, GridView) Liste() => Gorunum.Tablo();
 
     private static void Sutun(GridView gv, string alan, string baslik, string? bicim = null, bool tarihMi = false)
     {

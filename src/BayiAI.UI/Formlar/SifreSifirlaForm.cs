@@ -48,6 +48,11 @@ public class SifreSifirlaForm : TemelForm
         alanlar.Controls.Add(Buton("Oluştur", (_, _) => _txtSifre.Text = RastgeleSifre(), 90), 2, 1);
         var not = Etiket("Kullanıcı bu şifreyle girince kendi şifresini belirlemesi istenir. Hesap kilitliyse kilit de açılır.",
                          9.5F, FontStyle.Regular, SonukYazi);
+        // Uzun açıklama "..." ile kesilmesin, alt satıra geçsin.
+        not.AutoEllipsis = false;
+        not.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        not.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Top;
+        not.Padding = new Padding(0, 8, 0, 0);
         alanlar.Controls.Add(not, 0, 2);
         alanlar.SetColumnSpan(not, 3);
 

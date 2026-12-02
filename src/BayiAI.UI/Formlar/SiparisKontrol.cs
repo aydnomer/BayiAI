@@ -110,7 +110,7 @@ public class SiparisKontrol : TemelKontrol
             if (_gv.GetRow(e.RowHandle) is not SiparisListeSatiri s) return;
             if (s.Durum == SiparisDurumu.Iptal)
             {
-                e.Appearance.ForeColor = Color.Gray;
+                e.Appearance.ForeColor = Tema.YardimciYazi;
                 e.Appearance.Options.UseForeColor = true;
             }
             else if (s.Durum == SiparisDurumu.Beklemede)

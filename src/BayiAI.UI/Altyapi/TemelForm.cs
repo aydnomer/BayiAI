@@ -22,6 +22,8 @@ public class TemelForm : XtraForm
             else if (StartPosition is FormStartPosition.CenterScreen or FormStartPosition.CenterParent) CenterToScreen();
         }
         base.OnLoad(e);
+        // Düğme renkleri ve tablo stili (Designer pencereleri dahil).
+        if (!DesignMode) Gorunum.Guzellestir(this);
     }
 
     // Kullanımı: var giris = Servis<GirisServisi>();

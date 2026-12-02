@@ -119,8 +119,10 @@ public class RaporlarKontrol : TemelKontrol
 
     private Control RaporKutusu(RaporTanimi r)
     {
-        var panel = new PanelControl { Dock = DockStyle.Fill, Margin = new Padding(6) };
-        var ic = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(14, 10, 14, 10), BackColor = Color.Transparent };
+        // Beyaz, ince çerçeveli kart (ortak tasarım).
+        var panel = Gorunum.KartPaneli();
+        panel.Margin = new Padding(6);
+        var ic = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(14, 10, 14, 10), BackColor = Tema.Kart };
         ic.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         ic.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         var lblBaslik = Etiket(r.Baslik, 14F, FontStyle.Bold, Vurgu);
@@ -257,7 +259,7 @@ public class RaporlarKontrol : TemelKontrol
         {
             if (gv.GetRow(e.RowHandle) is BayiRiskSatiri { DolulukYuzde: > 100m })
             {
-                e.Appearance.ForeColor = Color.Firebrick;
+                e.Appearance.ForeColor = Tema.Kirmizi;
                 e.Appearance.Options.UseForeColor = true;
             }
         };
@@ -322,7 +324,7 @@ public class RaporlarKontrol : TemelKontrol
         {
             if (gv.GetRow(e.RowHandle) is GelirGiderSatiri { Tutar: < 0 })
             {
-                e.Appearance.ForeColor = Color.Firebrick;
+                e.Appearance.ForeColor = Tema.Kirmizi;
                 e.Appearance.Options.UseForeColor = true;
             }
         };
@@ -345,14 +347,8 @@ public class RaporlarKontrol : TemelKontrol
         gv.OptionsView.ShowFooter = true;           // Alt toplam satırı
         gv.OptionsView.ColumnAutoWidth = true;
         gv.OptionsFind.AlwaysVisible = true;        // Arama kutusu
-        gv.OptionsSelection.EnableAppearanceFocusedCell = false;
-        gv.Appearance.Row.Font = new Font("Segoe UI", 10F);
-        gv.Appearance.Row.Options.UseFont = true;
-        gv.Appearance.HeaderPanel.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        gv.Appearance.HeaderPanel.Options.UseFont = true;
-        gv.Appearance.FooterPanel.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        gv.Appearance.FooterPanel.Options.UseFont = true;
-        gv.RowHeight = 26;
+        // Ortak tablo stili: ferah satırlar, sağa hizalı tutarlar, Durum sütunlarında renkli rozet.
+        Gorunum.TabloyuGuzellestir(gv);
         grid.DataSource = veri;
         _grid = grid;
 
@@ -416,14 +412,8 @@ public class RaporlarKontrol : TemelKontrol
         return lbl;
     }
 
-    private static SimpleButton Buton(string metin, EventHandler tikla, int genislik)
-    {
-        var b = new SimpleButton { Text = metin, Size = new Size(genislik, 32), Margin = new Padding(0, 8, 8, 0) };
-        b.Appearance.Font = new Font("Segoe UI", 10F);
-        b.Appearance.Options.UseFont = true;
-        b.Click += tikla;
-        return b;
-    }
+    // Ortak düğme (yazıya göre büyür, türüne göre renklenir).
+    private static SimpleButton Buton(string metin, EventHandler tikla, int genislik) => Gorunum.Buton(metin, tikla, genislik);
 
     private static LabelControl Etiket(string metin, float boyut, FontStyle stil, Color? renk = null)
     {

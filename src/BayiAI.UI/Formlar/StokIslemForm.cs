@@ -22,7 +22,7 @@ public partial class StokIslemForm : TemelForm
 
         lblUrun.Text = $"{urun.UrunKodu} - {urun.Ad}";
         lblMevcut.Text = $"Sistemdeki stok: {urun.StokMiktari:N0} {urun.Birim}";
-        lblAciklamaBilgi.Appearance.ForeColor = Color.Gray;
+        lblAciklamaBilgi.Appearance.ForeColor = Tema.YardimciYazi;
         lblAciklamaBilgi.Appearance.Options.UseForeColor = true;
 
         if (tur == StokIslemTuru.Giris)
