@@ -46,6 +46,7 @@ public partial class AnaForm : TemelForm
         {
             new MenuOgesi("Faturalar", "Faturalar", Yetki.Fatura),
             new MenuOgesi("Tahsilatlar", "Tahsilatlar", Yetki.Tahsilat),
+            new MenuOgesi("Kasa ve Bankalar", "KasaBanka", Yetki.Tahsilat),
         }),
         ("Raporlar", new[]
         {
@@ -116,6 +117,10 @@ public partial class AnaForm : TemelForm
             case "Urunler":
             case "Stok":
                 IcerikGoster(new UrunListeKontrol());
+                break;
+
+            case "KasaBanka":
+                IcerikGoster(new KasaBankaKontrol());
                 break;
 
             // Diğer ekranlar sırayla buraya eklenecek. Şimdilik bilgi yazısı gösteriyoruz.
