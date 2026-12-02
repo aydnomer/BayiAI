@@ -13,6 +13,10 @@ namespace BayiAI.Business.Servisler;
 //  2) Bir siparişe yalnızca bir fatura kesilir.
 //  3) Fatura kesilince bayinin cari hesabına fatura tutarı kadar BORÇ yazılır.
 //  4) Vade günü firma ayarlarından gelir; ayar yoksa 30 gün.
+// Fatura listesindeki bir satır (ekran için). GecikmeGun: Vadesi geçmişse kaç gün geçti (yoksa 0).
+public record FaturaListeSatiri(int Id, string FaturaNo, DateTime FaturaTarihi, DateTime VadeTarihi, int BayiId, string Bayi,
+                                string SiparisNo, decimal AraToplam, decimal KdvTutari, decimal GenelToplam, int GecikmeGun);
+
 public class FaturaServisi : ServisBase
 {
     // Firma ayarı hiç girilmemişse kullanılacak vade.
@@ -24,10 +28,12 @@ public class FaturaServisi : ServisBase
     private readonly IRepository<FirmaAyar> _ayarlar;
     private readonly NumaraServisi _numara;
     private readonly IslemLogServisi _log;
+    private readonly IRepository<Bayi>? _bayiler;   // Listede bayi adı için (isteğe bağlı)
 
     public FaturaServisi(ISiparisRepository siparisler, IRepository<Fatura> faturalar,
                          IRepository<CariHareket> cariHareketler, IRepository<FirmaAyar> ayarlar,
-                         NumaraServisi numara, IslemLogServisi log, OturumBilgisi oturum, TimeProvider? saat = null)
+                         NumaraServisi numara, IslemLogServisi log, OturumBilgisi oturum, TimeProvider? saat = null,
+                         IRepository<Bayi>? bayiler = null)
         : base(oturum, saat)
     {
         _siparisler = siparisler;
@@ -36,6 +42,7 @@ public class FaturaServisi : ServisBase
         _ayarlar = ayarlar;
         _numara = numara;
         _log = log;
+        _bayiler = bayiler;
     }
 
     // Siparişten fatura keser ve cariye borç yazar.
@@ -91,6 +98,38 @@ public class FaturaServisi : ServisBase
 
         var liste = await _faturalar.ListeleAsync(x => bayiId == null || x.BayiId == bayiId);
         return IslemSonucu<List<Fatura>>.Basari(liste.OrderByDescending(x => x.FaturaTarihi).ToList());
+    }
+
+    // Fatura listesi ekranı için: Bayi adı, sipariş numarası ve gecikme günüyle. Tarihler dahil.
+    public async Task<IslemSonucu<List<FaturaListeSatiri>>> ListeSatirlariAsync(DateTime? baslangic = null, DateTime? bitis = null,
+                                                                               int? bayiId = null, bool sadeceVadesiGecen = false)
+    {
+        if (!Oturum.YetkiVarMi(Yetki.Fatura) && !Oturum.YetkiVarMi(Yetki.CariGoruntule))
+            return IslemSonucu<List<FaturaListeSatiri>>.Hata("Bu işlem için yetkiniz yok.");
+
+        DateTime? bas = baslangic?.Date, sonrakiGun = bitis?.Date.AddDays(1);
+        DateTime bugun = Simdi.Date;
+        var faturalar = await _faturalar.ListeleAsync(x =>
+            (bayiId == null || x.BayiId == bayiId) &&
+            (bas == null || x.FaturaTarihi >= bas) &&
+            (sonrakiGun == null || x.FaturaTarihi < sonrakiGun));
+        if (sadeceVadesiGecen) faturalar = faturalar.Where(f => f.VadeTarihi.Date < bugun).ToList();
+
+        var unvanlar = _bayiler is null
+            ? new Dictionary<int, string>()
+            : (await _bayiler.ListeleAsync()).ToDictionary(b => b.Id, b => b.Unvan);
+        var siparisIdleri = faturalar.Select(f => f.SiparisId).ToList();
+        var siparisNolari = (await _siparisler.ListeleAsync(s => siparisIdleri.Contains(s.Id))).ToDictionary(s => s.Id, s => s.SiparisNo);
+
+        var liste = faturalar
+            .OrderByDescending(f => f.FaturaTarihi).ThenByDescending(f => f.Id)
+            .Select(f => new FaturaListeSatiri(f.Id, f.FaturaNo, f.FaturaTarihi, f.VadeTarihi, f.BayiId,
+                                               unvanlar.GetValueOrDefault(f.BayiId, $"Bayi {f.BayiId}"),
+                                               siparisNolari.GetValueOrDefault(f.SiparisId, ""),
+                                               f.AraToplam, f.KdvTutari, f.GenelToplam,
+                                               Math.Max(0, (bugun - f.VadeTarihi.Date).Days)))
+            .ToList();
+        return IslemSonucu<List<FaturaListeSatiri>>.Basari(liste);
     }
 
     private static string Ozet(Fatura f) =>

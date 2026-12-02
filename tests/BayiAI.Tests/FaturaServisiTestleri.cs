@@ -32,7 +32,7 @@ public class FaturaServisiTestleri
         _siparisler = new SahteSiparisRepository(_bayiler);
         var log = new IslemLogServisi(_loglar, _oturum, _saat);
         var numara = new NumaraServisi(_seriler, _saat);
-        _servis = new FaturaServisi(_siparisler, _faturalar, _cariHareketler, _ayarlar, numara, log, _oturum, _saat);
+        _servis = new FaturaServisi(_siparisler, _faturalar, _cariHareketler, _ayarlar, numara, log, _oturum, _saat, _bayiler);
     }
 
     // Verilen duruma kadar ilerletilmiş sipariş: 2 adet su, iskontosuz. 200 TL + %20 KDV = 240 TL.
@@ -138,5 +138,42 @@ public class FaturaServisiTestleri
 
         Assert.False(sonuc.Basarili);
         Assert.Contains("yetkiniz yok", sonuc.Mesaj);
+    }
+
+    // ---------- LİSTE EKRANI ----------
+
+    [Fact]
+    public async Task ListeSatirlari_BayiAdiSiparisNoVeVadeIleGelir()
+    {
+        var s = SiparisEkle(SiparisDurumu.SevkEdildi);
+        await _servis.KesAsync(s.Id);
+
+        var sonuc = await _servis.ListeSatirlariAsync();
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        var satir = Assert.Single(sonuc.Veri!);
+        Assert.Equal("Ak Ticaret", satir.Bayi);
+        Assert.Equal("SIP2026000001", satir.SiparisNo);
+        Assert.Equal(240m, satir.GenelToplam);
+        Assert.Equal(0, satir.GecikmeGun);   // Vade 30 gün sonra
+    }
+
+    [Fact]
+    public async Task ListeSatirlari_SadeceVadesiGecenSuzulur()
+    {
+        var s = SiparisEkle(SiparisDurumu.SevkEdildi);
+        await _servis.KesAsync(s.Id);
+
+        var sonuc = await _servis.ListeSatirlariAsync(sadeceVadesiGecen: true);
+
+        Assert.Empty(sonuc.Veri!);   // Yeni kesilen faturanın vadesi geçmemiş
+    }
+
+    [Fact]
+    public async Task DepoPersoneli_FaturaListesiniGoremez()
+    {
+        _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Depo", KullaniciAdi = "depo", Rol = KullaniciRolu.Depo }, 2), _saat.GetUtcNow().DateTime);
+
+        Assert.False((await _servis.ListeSatirlariAsync()).Basarili);
     }
 }
