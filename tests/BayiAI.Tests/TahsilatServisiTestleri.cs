@@ -99,4 +99,51 @@ public class TahsilatServisiTestleri
         Assert.False(sonuc.Basarili);
         Assert.Contains("yetkiniz yok", sonuc.Mesaj);
     }
+
+    [Fact]
+    public async Task KasaBakiyeleri_HerHesabinTahsilatlariToplanir()
+    {
+        _kasaBankalar.Kayitlar.Add(TestYardimci.IdVer(new KasaBanka { Ad = "Ziraat", Tip = KasaBankaTipi.Banka }, 2));
+        _kasaBankalar.Kayitlar.Add(TestYardimci.IdVer(new KasaBanka { Ad = "Boş Hesap", Tip = KasaBankaTipi.Banka }, 3));
+        await _servis.AlAsync(1, kasaBankaId: 1, tutar: 300, OdemeTipi.Nakit);
+        await _servis.AlAsync(1, kasaBankaId: 1, tutar: 200, OdemeTipi.Nakit);
+        await _servis.AlAsync(1, kasaBankaId: 2, tutar: 700, OdemeTipi.Havale);
+
+        var sonuc = await _servis.KasaBakiyeleriAsync();
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(3, sonuc.Veri!.Count);                       // Hareketsiz hesap da listede
+        var kasa = sonuc.Veri.Single(x => x.Id == 1);
+        Assert.Equal(500m, kasa.Bakiye);
+        Assert.Equal(2, kasa.IslemSayisi);
+        Assert.Equal(500m, kasa.BugunGiris);                      // Sahte saatte "bugün" yapıldı
+        Assert.Equal(700m, sonuc.Veri.Single(x => x.Id == 2).Bakiye);
+        Assert.Equal(0m, sonuc.Veri.Single(x => x.Id == 3).Bakiye);
+        Assert.Null(sonuc.Veri.Single(x => x.Id == 3).SonIslem);
+    }
+
+    [Fact]
+    public async Task KasaHareketleri_EnYenisiUstteVeBayiAdiyla()
+    {
+        await _servis.AlAsync(1, kasaBankaId: 1, tutar: 300, OdemeTipi.Nakit, "ilk");
+        await _servis.AlAsync(1, kasaBankaId: 1, tutar: 200, OdemeTipi.Cek, "ikinci");
+
+        var sonuc = await _servis.KasaHareketleriAsync(1);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(2, sonuc.Veri!.Count);
+        Assert.Equal("ikinci", sonuc.Veri[0].Aciklama);           // Aynı saatte: sonra kaydedilen üstte
+        Assert.Equal("Ak Ticaret", sonuc.Veri[0].Bayi);
+        Assert.Equal("Çek", sonuc.Veri[0].OdemeTipi);
+    }
+
+    [Fact]
+    public async Task SatisPersoneli_KasaBakiyesiGoremez()
+    {
+        _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Satış", KullaniciAdi = "satis", Rol = KullaniciRolu.Satis }, 2), _saat.GetUtcNow().DateTime);
+
+        var sonuc = await _servis.KasaBakiyeleriAsync();
+
+        Assert.False(sonuc.Basarili);
+    }
 }

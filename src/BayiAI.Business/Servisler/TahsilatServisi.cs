@@ -7,6 +7,15 @@ using BayiAI.Core.Interfaces;
 
 namespace BayiAI.Business.Servisler;
 
+// Kasa / banka hesabının özeti. Bakiye = Giriş - Çıkış.
+// Şimdilik çıkış yok (masraflar eklenince dolacak), giriş = o hesaba yapılan tahsilatlar.
+public record KasaBakiyeSatiri(int Id, string Ad, string TipAdi, string? Iban,
+                               decimal Giris, decimal Cikis, decimal Bakiye, decimal BugunGiris,
+                               int IslemSayisi, DateTime? SonIslem);
+
+// Bir kasa / banka hesabının hareket satırı (ekranda alttaki liste).
+public record KasaHareketSatiri(DateTime Tarih, string Bayi, string OdemeTipi, string? Aciklama, decimal Tutar);
+
 // Tahsilat: Bayiden para almak (nakit, havale, çek, kredi kartı).
 // İş kuralları:
 //  1) Tutar sıfırdan büyük olmalı (kural Tahsilat sınıfının kendi içinde).
@@ -94,4 +103,62 @@ public class TahsilatServisi : ServisBase
 
         return IslemSonucu<List<Tahsilat>>.Basari(liste.OrderByDescending(x => x.Tarih).ToList());
     }
+
+    // Tüm kasa ve banka hesaplarının bakiyesi. Hiç hareketi olmayan hesap da 0 bakiyeyle listelenir.
+    public async Task<IslemSonucu<List<KasaBakiyeSatiri>>> KasaBakiyeleriAsync()
+    {
+        if (YetkiHatasi(Yetki.Tahsilat) is string hata) return IslemSonucu<List<KasaBakiyeSatiri>>.Hata(hata);
+
+        DateTime bugun = Simdi.Date;
+        var hesaplar = await _kasaBankalar.ListeleAsync();
+        var tahsilatlar = await _tahsilatlar.ListeleAsync();
+
+        // Tahsilatları hesaba göre grupla: KasaBankaId → o hesabın tahsilatları (SQL: GROUP BY KasaBankaId).
+        var gruplar = tahsilatlar.GroupBy(t => t.KasaBankaId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var liste = hesaplar
+            .Select(h =>
+            {
+                var hesabin = gruplar.GetValueOrDefault(h.Id) ?? new List<Tahsilat>();
+                decimal giris = hesabin.Sum(t => t.Tutar);
+                decimal cikis = 0;   // Masraflar eklenince buradan düşülecek.
+                return new KasaBakiyeSatiri(
+                    h.Id, h.Ad, h.Tip == KasaBankaTipi.Kasa ? "Kasa" : "Banka", h.Iban,
+                    giris, cikis, giris - cikis,
+                    hesabin.Where(t => t.Tarih >= bugun).Sum(t => t.Tutar),
+                    hesabin.Count,
+                    hesabin.Count > 0 ? hesabin.Max(t => t.Tarih) : null);
+            })
+            .OrderBy(x => x.TipAdi).ThenBy(x => x.Ad)
+            .ToList();
+
+        return IslemSonucu<List<KasaBakiyeSatiri>>.Basari(liste);
+    }
+
+    // Bir hesabın hareketleri, en yenisi üstte.
+    public async Task<IslemSonucu<List<KasaHareketSatiri>>> KasaHareketleriAsync(int kasaBankaId)
+    {
+        if (YetkiHatasi(Yetki.Tahsilat) is string hata) return IslemSonucu<List<KasaHareketSatiri>>.Hata(hata);
+
+        var tahsilatlar = await _tahsilatlar.ListeleAsync(x => x.KasaBankaId == kasaBankaId);
+        var unvanlar = (await _bayiler.ListeleAsync()).ToDictionary(b => b.Id, b => b.Unvan);   // BayiId → Unvan
+
+        var liste = tahsilatlar
+            .OrderByDescending(t => t.Tarih).ThenByDescending(t => t.Id)
+            .Select(t => new KasaHareketSatiri(t.Tarih, unvanlar.GetValueOrDefault(t.BayiId, $"Bayi {t.BayiId}"),
+                                               OdemeTipiAdi(t.OdemeTipi), t.Aciklama, t.Tutar))
+            .ToList();
+
+        return IslemSonucu<List<KasaHareketSatiri>>.Basari(liste);
+    }
+
+    // Ekranda görünecek Türkçe ödeme tipi adı.
+    public static string OdemeTipiAdi(OdemeTipi tip) => tip switch
+    {
+        OdemeTipi.Nakit => "Nakit",
+        OdemeTipi.Havale => "Havale / EFT",
+        OdemeTipi.Cek => "Çek",
+        OdemeTipi.KrediKarti => "Kredi kartı",
+        _ => tip.ToString()
+    };
 }
