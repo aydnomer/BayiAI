@@ -3,6 +3,7 @@ using BayiAI.Business.Servisler;
 using BayiAI.Core;
 using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
+using BayiAI.Core.Exceptions;
 using BayiAI.Core.Interfaces;
 
 namespace BayiAI.Tests;
@@ -348,5 +349,130 @@ public class SiparisServisiTestleri
 
         Assert.True(sonuc.Basarili);
         Assert.Single(sonuc.Veri!);
+    }
+
+    // ---------- BAYİYE ÖZEL FİYAT ----------
+
+    [Fact]
+    public async Task OzelFiyat_ListeFiyatiYerineKullanilir_IskontoUygulanmaz()
+    {
+        // Bu bayi suyu 80 TL'ye alıyor (liste 100 TL). Bayinin %10 iskontosu bu kaleme ayrıca uygulanmaz.
+        var ozelFiyatlar = new SahteRepository<BayiOzelFiyat>();
+        ozelFiyatlar.Kayitlar.Add(new BayiOzelFiyat { BayiId = _bayi.Id, UrunId = _su.Id, Fiyat = 80 });
+        var servis = new SiparisServisi(_siparisler, _bayiler, _urunler, _cariHareketler, _faturalar,
+                                        new NumaraServisi(_seriler, _saat), new IslemLogServisi(_loglar, _oturum, _saat),
+                                        _oturum, _saat, ozelFiyatlar);
+
+        var sonuc = await servis.OlusturAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(_su.Id, 10) });
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        var kalem = Assert.Single(sonuc.Veri!.Kalemler);
+        Assert.Equal(80m, kalem.BirimFiyat);
+        Assert.Equal(0m, kalem.IskontoOrani);
+        Assert.Equal(800m, sonuc.Veri.AraToplam);     // 10 x 80
+        Assert.Equal(960m, sonuc.Veri.GenelToplam);   // + %20 KDV
+    }
+
+    // ---------- ÖNİZLEME VE LİSTE EKRANI ----------
+
+    [Fact]
+    public async Task Onizleme_ToplamlariHesaplar_HicbirSeyKaydetmez()
+    {
+        var sonuc = await _servis.OnizlemeAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(_su.Id, 10) });
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        var o = sonuc.Veri!;
+        Assert.Equal(900m, o.AraToplam);        // 10 x 100, %10 iskonto
+        Assert.Equal(100m, o.IskontoTutari);
+        Assert.Equal(180m, o.KdvTutari);
+        Assert.Equal(1080m, o.GenelToplam);
+        Assert.Null(o.RiskUyarisi);
+        var kalem = Assert.Single(o.Kalemler);
+        Assert.Equal("SU-05", kalem.UrunKodu);
+        Assert.False(kalem.OzelFiyatli);
+        Assert.Empty(_siparisler.Kayitlar);     // Kaydedilmedi
+        Assert.Equal(0, _seriler.Kayitlar[0].SonNumara);   // Numara harcanmadı
+    }
+
+    [Fact]
+    public async Task Onizleme_RiskAsiminiUyarir_AmaHesaplamayiGosterir()
+    {
+        _bayi.RiskLimiti = 500;
+
+        var sonuc = await _servis.OnizlemeAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(_su.Id, 10) });
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.NotNull(sonuc.Veri!.RiskUyarisi);
+        Assert.Equal(1080m, sonuc.Veri.GenelToplam);
+    }
+
+    [Fact]
+    public async Task Onizleme_PasifUrunde_HataVerir()
+    {
+        var sonuc = await _servis.OnizlemeAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(2, 1) });
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("satışa kapalı", sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task ListeSatirlari_BayiAdiVeFaturaNumarasiylaGelir()
+    {
+        var s1 = (await SuSiparisiVer(1)).Veri!;
+        var s2 = (await SuSiparisiVer(2)).Veri!;
+        _faturalar.Kayitlar.Add(TestYardimci.IdVer(Fatura.SiparistenOlustur(s1, "FTR2026000001", 30), 1));
+
+        var sonuc = await _servis.ListeSatirlariAsync();
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(2, sonuc.Veri!.Count);
+        Assert.Equal(s2.Id, sonuc.Veri[0].Id);                 // En yeni üstte
+        Assert.Equal("Ak Ticaret", sonuc.Veri[0].Bayi);
+        Assert.Null(sonuc.Veri[0].FaturaNo);
+        Assert.Equal("FTR2026000001", sonuc.Veri[1].FaturaNo);
+        Assert.Equal("Onay bekliyor", sonuc.Veri[1].DurumAdi);
+    }
+
+    [Fact]
+    public async Task ListeSatirlari_DurumVeTarihFiltresi()
+    {
+        var s1 = (await SuSiparisiVer(1)).Veri!;
+        await SuSiparisiVer(2);
+        await _servis.OnaylaAsync(s1.Id);
+        DateTime bugun = _saat.GetUtcNow().DateTime.Date;
+
+        var onayli = await _servis.ListeSatirlariAsync(SiparisDurumu.Onaylandi, bugun, bugun);
+        var dun = await _servis.ListeSatirlariAsync(null, bugun.AddDays(-1), bugun.AddDays(-1));
+
+        Assert.Single(onayli.Veri!);
+        Assert.Empty(dun.Veri!);
+    }
+
+    [Fact]
+    public async Task Kalemleri_SiparisinSatirlariniVerir()
+    {
+        var s = (await SuSiparisiVer(3)).Veri!;
+
+        var sonuc = await _servis.KalemleriAsync(s.Id);
+
+        var kalem = Assert.Single(sonuc.Veri!);
+        Assert.Equal(3, kalem.Miktar);
+        Assert.Equal(270m, kalem.Tutar);          // 3 x 100, %10 iskonto
+        Assert.Equal(324m, kalem.SatirToplam);    // + %20 KDV
+    }
+
+    [Fact]
+    public async Task DepoPersoneli_SiparisListesiniGorebilir_AmaOnizlemeYapamaz()
+    {
+        GirisYap(KullaniciRolu.Depo);
+
+        Assert.True((await _servis.ListeSatirlariAsync()).Basarili);
+        Assert.False((await _servis.OnizlemeAsync(_bayi.Id, new List<SiparisKalemGirdi> { new(_su.Id, 1) })).Basarili);
+    }
+
+    [Fact]
+    public void OzelFiyat_SifirOlamaz()
+    {
+        Assert.Throws<IsKuraliException>(() => new SiparisKalemi(_su, 1, 0, ozelFiyat: 0));
     }
 }

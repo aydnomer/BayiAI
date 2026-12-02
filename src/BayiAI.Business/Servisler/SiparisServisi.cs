@@ -11,6 +11,21 @@ namespace BayiAI.Business.Servisler;
 // record: Sadece veri taşıyan, tek satırda tanımlanan küçük sınıf. new SiparisKalemGirdi(5, 10) diye oluşturulur.
 public record SiparisKalemGirdi(int UrunId, int Miktar);
 
+// Sipariş listesindeki bir satır (ekran için): Bayi adı ve fatura numarası da hazır gelir.
+public record SiparisListeSatiri(int Id, string SiparisNo, DateTime Tarih, int BayiId, string Bayi,
+                                 decimal AraToplam, decimal IskontoTutari, decimal KdvTutari, decimal GenelToplam,
+                                 SiparisDurumu Durum, string DurumAdi, string? FaturaNo, string? Aciklama);
+
+// Siparişin bir kalemi (ekrandaki alt tablo ve yeni sipariş önizlemesi için).
+public record SiparisKalemSatiri(int UrunId, string UrunKodu, string UrunAd, int Miktar, decimal BirimFiyat,
+                                 decimal IskontoOrani, decimal Tutar, decimal KdvOrani, decimal KdvTutari, decimal SatirToplam,
+                                 bool OzelFiyatli);
+
+// Yeni sipariş penceresindeki önizleme: Kalemler, toplamlar ve risk durumu. Hiçbir şey kaydedilmez.
+// RiskUyarisi doluysa sipariş bu haliyle kaydedilemez (risk limiti aşılıyor).
+public record SiparisOnizleme(List<SiparisKalemSatiri> Kalemler, decimal AraToplam, decimal IskontoTutari,
+                              decimal KdvTutari, decimal GenelToplam, decimal RiskLimiti, decimal MevcutRisk, string? RiskUyarisi);
+
 // Sipariş işlemleri: oluşturma, onaylama, iptal, listeleme.
 // İş kuralları:
 //  1) Pasif bayiye ve pasif ürüne sipariş girilemez.
@@ -27,11 +42,13 @@ public class SiparisServisi : ServisBase
     private readonly IRepository<Fatura> _faturalar;              // Hangi siparişin faturası kesilmiş, bilmek için
     private readonly NumaraServisi _numara;
     private readonly IslemLogServisi _log;
+    private readonly IRepository<BayiOzelFiyat>? _ozelFiyatlar;  // Bayiye özel fiyatlar (isteğe bağlı)
 
     public SiparisServisi(ISiparisRepository siparisler, IRepository<Bayi> bayiler, IRepository<Urun> urunler,
                           IRepository<CariHareket> cariHareketler, IRepository<Fatura> faturalar,
                           NumaraServisi numara, IslemLogServisi log,
-                          OturumBilgisi oturum, TimeProvider? saat = null)
+                          OturumBilgisi oturum, TimeProvider? saat = null,
+                          IRepository<BayiOzelFiyat>? ozelFiyatlar = null)
         : base(oturum, saat)
     {
         _siparisler = siparisler;
@@ -41,6 +58,7 @@ public class SiparisServisi : ServisBase
         _faturalar = faturalar;
         _numara = numara;
         _log = log;
+        _ozelFiyatlar = ozelFiyatlar;
     }
 
     // Yeni sipariş oluşturur. Başarılıysa sipariş "Beklemede" durumunda kaydedilir.
@@ -50,34 +68,13 @@ public class SiparisServisi : ServisBase
         if (Oturum.KullaniciId is not int kullaniciId) return IslemSonucu<Siparis>.Hata("Önce giriş yapın.");
         if (kalemler.Count == 0) return IslemSonucu<Siparis>.Hata("Siparişe en az bir ürün eklenmeli.");
 
-        var bayi = await _bayiler.GetirAsync(bayiId);
-        if (bayi is null) return IslemSonucu<Siparis>.Hata("Bayi bulunamadı.");
-        if (!bayi.AktifMi) return IslemSonucu<Siparis>.Hata($"{bayi.Unvan} pasif durumda, sipariş girilemez.");
-
-        var siparis = new Siparis
-        {
-            BayiId = bayiId,
-            KullaniciId = kullaniciId,
-            SiparisTarihi = Simdi,
-            Aciklama = aciklama
-        };
+        var (siparis, bayi, hata) = await SiparisHazirlaAsync(bayiId, kalemler, kullaniciId, aciklama);
+        if (hata is not null) return IslemSonucu<Siparis>.Hata(hata);
 
         try
         {
-            foreach (var girdi in kalemler)
-            {
-                // GetirAsync takip eden (tracking) bir nesne döner; EF bu ürünü yeniden eklemeye çalışmaz.
-                var urun = await _urunler.GetirAsync(girdi.UrunId);
-                if (urun is null) return IslemSonucu<Siparis>.Hata($"{girdi.UrunId} numaralı ürün bulunamadı.");
-                if (!urun.AktifMi) return IslemSonucu<Siparis>.Hata($"'{urun.Ad}' satışa kapalı.");
-
-                // Kalemi siparişin KENDİ metodu ekler: miktar kontrolü, aynı ürün kontrolü ve
-                // toplam hesabı orada (kapsülleme). İskonto oranını bayi kartından alıyoruz.
-                siparis.KalemEkle(urun, girdi.Miktar, bayi.IskontoOrani);
-            }
-
             // Risk kontrolü. Limit aşılırsa RiskLimitiAsildiException fırlatır.
-            await RiskKontrolAsync(bayi, siparis.GenelToplam, haricSiparisId: 0);
+            await RiskKontrolAsync(bayi!, siparis!.GenelToplam, haricSiparisId: 0);
         }
         // RiskLimitiAsildiException da IsKuraliException'dan türediği için bu catch onu da yakalar (çok biçimlilik).
         catch (IsKuraliException ex)
@@ -94,6 +91,79 @@ public class SiparisServisi : ServisBase
 
         return IslemSonucu<Siparis>.Basari(siparis, $"{siparis.SiparisNo} numaralı sipariş oluşturuldu. Tutar: {siparis.GenelToplam:N2} TL.");
     }
+
+    // Yeni sipariş penceresi için: Kalemlerin fiyatını, iskontosunu, toplamları ve riski hesaplar ama KAYDETMEZ.
+    // Kullanıcı her ürün eklediğinde çağrılır; kaydedince aynı kurallar OlusturAsync'te tekrar uygulanır.
+    public async Task<IslemSonucu<SiparisOnizleme>> OnizlemeAsync(int bayiId, List<SiparisKalemGirdi> kalemler)
+    {
+        if (YetkiHatasi(Yetki.SiparisGir) is string yetkiHatasi) return IslemSonucu<SiparisOnizleme>.Hata(yetkiHatasi);
+
+        var (siparis, bayi, hata) = await SiparisHazirlaAsync(bayiId, kalemler, Oturum.KullaniciId ?? 0, null);
+        if (hata is not null) return IslemSonucu<SiparisOnizleme>.Hata(hata);
+
+        decimal mevcutRisk = await RiskHesaplaAsync(bayi!, 0, haricSiparisId: 0);
+        decimal toplamRisk = mevcutRisk + siparis!.GenelToplam;
+        string? uyari = bayi!.RiskLimiti > 0 && toplamRisk > bayi.RiskLimiti
+            ? new RiskLimitiAsildiException(bayi.Unvan, toplamRisk, bayi.RiskLimiti).Message
+            : null;
+
+        return IslemSonucu<SiparisOnizleme>.Basari(new SiparisOnizleme(
+            siparis.Kalemler.Select(KalemSatiri).ToList(),
+            siparis.AraToplam, siparis.IskontoTutari, siparis.KdvTutari, siparis.GenelToplam,
+            bayi.RiskLimiti, mevcutRisk, uyari));
+    }
+
+    // Sipariş listesi ekranı için: Bayi adı ve fatura numarasıyla. Tarihler dahil (iki gün de).
+    public async Task<IslemSonucu<List<SiparisListeSatiri>>> ListeSatirlariAsync(SiparisDurumu? durum = null,
+                                                                                 DateTime? baslangic = null, DateTime? bitis = null)
+    {
+        if (!Oturum.YetkiVarMi(Yetki.SiparisGir) && !Oturum.YetkiVarMi(Yetki.SiparisOnayla) &&
+            !Oturum.YetkiVarMi(Yetki.Sevkiyat) && !Oturum.YetkiVarMi(Yetki.Fatura))
+            return IslemSonucu<List<SiparisListeSatiri>>.Hata("Bu işlem için yetkiniz yok.");
+
+        DateTime? bas = baslangic?.Date, sonrakiGun = bitis?.Date.AddDays(1);
+        var siparisler = await _siparisler.ListeleAsync(x =>
+            (durum == null || x.Durum == durum) &&
+            (bas == null || x.SiparisTarihi >= bas) &&
+            (sonrakiGun == null || x.SiparisTarihi < sonrakiGun));
+
+        var unvanlar = (await _bayiler.ListeleAsync()).ToDictionary(b => b.Id, b => b.Unvan);
+        var idler = siparisler.Select(s => s.Id).ToList();
+        var faturaNolari = (await _faturalar.ListeleAsync(f => idler.Contains(f.SiparisId)))
+                           .GroupBy(f => f.SiparisId).ToDictionary(g => g.Key, g => g.First().FaturaNo);
+
+        var liste = siparisler
+            .OrderByDescending(s => s.SiparisTarihi).ThenByDescending(s => s.Id)
+            .Select(s => new SiparisListeSatiri(s.Id, s.SiparisNo, s.SiparisTarihi, s.BayiId,
+                                                unvanlar.GetValueOrDefault(s.BayiId, $"Bayi {s.BayiId}"),
+                                                s.AraToplam, s.IskontoTutari, s.KdvTutari, s.GenelToplam,
+                                                s.Durum, DurumAdi(s.Durum), faturaNolari.GetValueOrDefault(s.Id), s.Aciklama))
+            .ToList();
+        return IslemSonucu<List<SiparisListeSatiri>>.Basari(liste);
+    }
+
+    // Bir siparişin kalemleri (ekrandaki alt tablo).
+    public async Task<IslemSonucu<List<SiparisKalemSatiri>>> KalemleriAsync(int siparisId)
+    {
+        if (!Oturum.YetkiVarMi(Yetki.SiparisGir) && !Oturum.YetkiVarMi(Yetki.SiparisOnayla) &&
+            !Oturum.YetkiVarMi(Yetki.Sevkiyat) && !Oturum.YetkiVarMi(Yetki.Fatura))
+            return IslemSonucu<List<SiparisKalemSatiri>>.Hata("Bu işlem için yetkiniz yok.");
+
+        var siparis = await _siparisler.KalemleriyleGetirAsync(siparisId);
+        if (siparis is null) return IslemSonucu<List<SiparisKalemSatiri>>.Hata("Sipariş bulunamadı.");
+        return IslemSonucu<List<SiparisKalemSatiri>>.Basari(siparis.Kalemler.Select(KalemSatiri).ToList());
+    }
+
+    // Ekranda görünecek Türkçe durum adı.
+    public static string DurumAdi(SiparisDurumu durum) => durum switch
+    {
+        SiparisDurumu.Beklemede => "Onay bekliyor",
+        SiparisDurumu.Onaylandi => "Onaylandı",
+        SiparisDurumu.SevkEdildi => "Sevk edildi",
+        SiparisDurumu.TeslimEdildi => "Teslim edildi",
+        SiparisDurumu.Iptal => "İptal",
+        _ => durum.ToString()
+    };
 
     // Beklemedeki siparişi onaylar. Onay anında stok ve risk tekrar kontrol edilir,
     // çünkü sipariş girildikten sonra stok azalmış veya bayinin borcu artmış olabilir.
@@ -170,6 +240,59 @@ public class SiparisServisi : ServisBase
         return IslemSonucu<List<Siparis>>.Basari(liste.OrderByDescending(x => x.SiparisTarihi).ToList());
     }
 
+    // Siparişi bellekte kurar (kaydetmez): Bayi ve ürün kontrolleri, özel fiyat / iskonto, toplamlar.
+    // Hata varsa üçüncü değer dolu döner. OlusturAsync ve OnizlemeAsync aynı kuralları kullansın diye tek yerde.
+    private async Task<(Siparis? Siparis, Bayi? Bayi, string? Hata)> SiparisHazirlaAsync(
+        int bayiId, List<SiparisKalemGirdi> kalemler, int kullaniciId, string? aciklama)
+    {
+        var bayi = await _bayiler.GetirAsync(bayiId);
+        if (bayi is null) return (null, null, "Bayi bulunamadı.");
+        if (!bayi.AktifMi) return (null, null, $"{bayi.Unvan} pasif durumda, sipariş girilemez.");
+
+        var siparis = new Siparis
+        {
+            BayiId = bayiId,
+            KullaniciId = kullaniciId,
+            SiparisTarihi = Simdi,
+            Aciklama = string.IsNullOrWhiteSpace(aciklama) ? null : aciklama.Trim()
+        };
+
+        // Bayiye özel fiyatlar: UrunId -> Fiyat. Özel fiyatlı üründe iskonto ayrıca uygulanmaz,
+        // çünkü özel fiyat zaten pazarlıkla belirlenmiş net fiyattır.
+        var ozelFiyatlar = _ozelFiyatlar is null
+            ? new Dictionary<int, decimal>()
+            : (await _ozelFiyatlar.ListeleAsync(x => x.BayiId == bayiId)).ToDictionary(x => x.UrunId, x => x.Fiyat);
+
+        try
+        {
+            foreach (var girdi in kalemler)
+            {
+                // GetirAsync takip eden (tracking) bir nesne döner; EF bu ürünü yeniden eklemeye çalışmaz.
+                var urun = await _urunler.GetirAsync(girdi.UrunId);
+                if (urun is null) return (null, null, $"{girdi.UrunId} numaralı ürün bulunamadı.");
+                if (!urun.AktifMi) return (null, null, $"'{urun.Ad}' satışa kapalı.");
+
+                // Kalemi siparişin KENDİ metodu ekler: miktar kontrolü, aynı ürün kontrolü ve
+                // toplam hesabı orada (kapsülleme). İskonto oranını bayi kartından alıyoruz.
+                if (ozelFiyatlar.TryGetValue(urun.Id, out var ozelFiyat))
+                    siparis.KalemEkle(urun, girdi.Miktar, 0, ozelFiyat);
+                else
+                    siparis.KalemEkle(urun, girdi.Miktar, bayi.IskontoOrani);
+            }
+        }
+        catch (IsKuraliException ex)
+        {
+            return (null, null, ex.Message);
+        }
+
+        return (siparis, bayi, null);
+    }
+
+    private static SiparisKalemSatiri KalemSatiri(SiparisKalemi k) =>
+        new(k.UrunId, k.Urun?.UrunKodu ?? "", k.Urun?.Ad ?? $"Ürün {k.UrunId}", k.Miktar, k.BirimFiyat, k.IskontoOrani,
+            k.IskontoluTutar, k.KdvOrani, k.KdvTutari, k.IskontoluTutar + k.KdvTutari,
+            OzelFiyatli: k.Urun is not null && k.BirimFiyat != k.Urun.ListeFiyati);
+
     // RİSK KONTROLÜ
     // Bayinin toplam riski = cari bakiyesi + faturası henüz kesilmemiş siparişleri + yeni tutar.
     //  - Cari bakiye: Faturası kesilmiş borçlar eksi tahsilatlar (CariHareket tablosu).
@@ -181,6 +304,15 @@ public class SiparisServisi : ServisBase
     private async Task RiskKontrolAsync(Bayi bayi, decimal yeniTutar, int haricSiparisId)
     {
         if (bayi.RiskLimiti <= 0) return;
+
+        decimal toplamRisk = await RiskHesaplaAsync(bayi, yeniTutar, haricSiparisId);
+        if (toplamRisk > bayi.RiskLimiti)
+            throw new RiskLimitiAsildiException(bayi.Unvan, toplamRisk, bayi.RiskLimiti);
+    }
+
+    // Bayinin toplam riski (açıklama yukarıda). Limit kontrolü yapmaz, sadece hesaplar.
+    private async Task<decimal> RiskHesaplaAsync(Bayi bayi, decimal yeniTutar, int haricSiparisId)
+    {
 
         // Bakiye = Toplam borç - toplam alacak. SQL: SELECT SUM(Borc - Alacak) FROM CariHareket WHERE BayiId = ...
         var hareketler = await _cariHareketler.ListeleAsync(x => x.BayiId == bayi.Id);
@@ -198,9 +330,7 @@ public class SiparisServisi : ServisBase
         // Bunlardan faturası kesilmemiş olanların toplamı. !Contains: "listede YOKSA" demek.
         decimal acikToplam = siparisler.Where(x => !faturaliSiparisIdleri.Contains(x.Id)).Sum(x => x.GenelToplam);
 
-        decimal toplamRisk = bakiye + acikToplam + yeniTutar;
-        if (toplamRisk > bayi.RiskLimiti)
-            throw new RiskLimitiAsildiException(bayi.Unvan, toplamRisk, bayi.RiskLimiti);
+        return bakiye + acikToplam + yeniTutar;
     }
 
     private static string Ozet(Siparis s) =>

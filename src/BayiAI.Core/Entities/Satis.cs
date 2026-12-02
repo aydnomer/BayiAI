@@ -22,7 +22,8 @@ public class Siparis : BelgeBase
 
     public IReadOnlyCollection<SiparisKalemi> Kalemler => _kalemler.AsReadOnly();
 
-    public void KalemEkle(Urun urun, int miktar, decimal iskontoOrani)
+    // ozelFiyat: Bayiye özel anlaşmalı fiyat varsa liste fiyatı yerine o kullanılır.
+    public void KalemEkle(Urun urun, int miktar, decimal iskontoOrani, decimal? ozelFiyat = null)
     {
         if (Durum != SiparisDurumu.Beklemede)
             throw new IsKuraliException("Yalnızca beklemedeki siparişe ürün eklenebilir.");
@@ -31,7 +32,7 @@ public class Siparis : BelgeBase
         if (_kalemler.Any(k => k.UrunId == urun.Id))
             throw new IsKuraliException($"'{urun.Ad}' zaten siparişte. Miktarını güncelleyin.");
 
-        _kalemler.Add(new SiparisKalemi(urun, miktar, iskontoOrani));
+        _kalemler.Add(new SiparisKalemi(urun, miktar, iskontoOrani, ozelFiyat));
         HesaplaToplam();
     }
 
@@ -83,12 +84,14 @@ public class SiparisKalemi : BaseEntity
 {
     private SiparisKalemi() { } // EF Core için
 
-    public SiparisKalemi(Urun urun, int miktar, decimal iskontoOrani)
+    public SiparisKalemi(Urun urun, int miktar, decimal iskontoOrani, decimal? ozelFiyat = null)
     {
+        if (ozelFiyat is <= 0)
+            throw new IsKuraliException("Özel fiyat sıfırdan büyük olmalı.");
         UrunId = urun.Id;
         Urun = urun;
         Miktar = miktar;
-        BirimFiyat = urun.ListeFiyati;
+        BirimFiyat = ozelFiyat ?? urun.ListeFiyati;
         KdvOrani = urun.KdvOrani;
         IskontoOrani = iskontoOrani;
         SatirToplam = IskontoluTutar + KdvTutari;
