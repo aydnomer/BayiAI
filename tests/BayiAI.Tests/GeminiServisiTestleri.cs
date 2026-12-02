@@ -30,6 +30,45 @@ public class SahteHttpGonderici : HttpMessageHandler
     }
 }
 
+// SIRALI SAHTE İNTERNET: Her istekte istenen modele (adresten okunur) göre sıradaki cevabı döner.
+// Böylece "önce 503, sonra 200" veya "ilk model hep 503, yedek model 200" gibi senaryoları kurabiliriz.
+public class SiraliSahteGonderici : HttpMessageHandler
+{
+    // Model adı → o modele sırayla verilecek cevaplar. Liste bitince son cevap tekrar edilir.
+    private readonly Dictionary<string, Queue<(HttpStatusCode Kod, string Json)>> _cevaplar = new();
+    private readonly Dictionary<string, (HttpStatusCode Kod, string Json)> _sonCevaplar = new();
+
+    // İstek atılan modellerin sırası (adresten çıkarılır).
+    public List<string> IstenenModeller { get; } = [];
+
+    public SiraliSahteGonderici Ekle(string model, HttpStatusCode kod, string json = "{}")
+    {
+        if (!_cevaplar.TryGetValue(model, out var kuyruk))
+            _cevaplar[model] = kuyruk = new Queue<(HttpStatusCode, string)>();
+        kuyruk.Enqueue((kod, json));
+        return this;
+    }
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        // Adres: .../models/{model}:generateContent
+        string son = request.RequestUri!.AbsolutePath.Split('/').Last();
+        string model = son.Split(':')[0];
+        IstenenModeller.Add(model);
+
+        (HttpStatusCode Kod, string Json) cevap;
+        if (_cevaplar.TryGetValue(model, out var kuyruk) && kuyruk.Count > 0)
+            _sonCevaplar[model] = cevap = kuyruk.Dequeue();
+        else if (!_sonCevaplar.TryGetValue(model, out cevap))
+            cevap = (HttpStatusCode.NotFound, "{}");   // Tanımlanmamış model: yok say
+
+        return Task.FromResult(new HttpResponseMessage(cevap.Kod)
+        {
+            Content = new StringContent(cevap.Json, Encoding.UTF8, "application/json")
+        });
+    }
+}
+
 // GeminiServisi testleri: Doğru adrese, doğru biçimde istek atıyor mu? Cevabı doğru okuyor mu?
 public class GeminiServisiTestleri
 {
@@ -86,5 +125,131 @@ public class GeminiServisiTestleri
         var gemini = new GeminiServisi(new HttpClient(gonderici), "test-anahtar");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => gemini.SorAsync("t", "m"));
+    }
+
+    // ---------- Dayanıklılık (tekrar deneme ve yedek model) ----------
+
+    private const string Ana = "ana-model";
+    private const string Yedek1 = "yedek-1";
+    private const string Yedek2 = "yedek-2";
+
+    // Beklenen süreleri kaydeden, ama gerçekte hiç beklemeyen sahte bekleme.
+    private readonly List<TimeSpan> _beklemeler = [];
+
+    private GeminiServisi Olustur(SiraliSahteGonderici gonderici) =>
+        new(new HttpClient(gonderici), "test-anahtar", Ana, [Yedek1, Yedek2],
+            (sure, _) => { _beklemeler.Add(sure); return Task.CompletedTask; });
+
+    [Fact]
+    public async Task Once503SonraBasari_AyniModeldeBasariliOlur()
+    {
+        var gonderici = new SiraliSahteGonderici()
+            .Ekle(Ana, HttpStatusCode.ServiceUnavailable)
+            .Ekle(Ana, HttpStatusCode.OK, BasariliCevap);
+
+        string cevap = await Olustur(gonderici).SorAsync("t", "m");
+
+        Assert.Equal("Merhaba, ben Gemini.", cevap);
+        Assert.Equal([Ana, Ana], gonderici.IstenenModeller);
+        Assert.Equal([TimeSpan.FromSeconds(1)], _beklemeler);
+    }
+
+    [Fact]
+    public async Task IlkModelHep503_YedekModelKullanilir()
+    {
+        var gonderici = new SiraliSahteGonderici()
+            .Ekle(Ana, HttpStatusCode.ServiceUnavailable)
+            .Ekle(Yedek1, HttpStatusCode.OK, BasariliCevap);
+
+        string cevap = await Olustur(gonderici).SorAsync("t", "m");
+
+        Assert.Equal("Merhaba, ben Gemini.", cevap);
+        // Ana model 1 + 2 tekrar = 3 kez denenir, sonra yedeğe geçilir (model istek adresinden doğrulanır).
+        Assert.Equal([Ana, Ana, Ana, Yedek1], gonderici.IstenenModeller);
+        Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)], _beklemeler);
+    }
+
+    [Fact]
+    public async Task Model404_TekrarEtmedenSiradakiModeleGecer()
+    {
+        var gonderici = new SiraliSahteGonderici()
+            .Ekle(Ana, HttpStatusCode.NotFound)
+            .Ekle(Yedek1, HttpStatusCode.OK, BasariliCevap);
+
+        string cevap = await Olustur(gonderici).SorAsync("t", "m");
+
+        Assert.Equal("Merhaba, ben Gemini.", cevap);
+        Assert.Equal([Ana, Yedek1], gonderici.IstenenModeller);
+        Assert.Empty(_beklemeler);
+    }
+
+    [Fact]
+    public async Task Anahtar403_TekrarYok_TekIstek()
+    {
+        var gonderici = new SiraliSahteGonderici().Ekle(Ana, HttpStatusCode.Forbidden);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(() => Olustur(gonderici).SorAsync("t", "m"));
+
+        Assert.Equal("Yapay zeka API anahtarı geçersiz.", hata.Message);
+        Assert.Equal([Ana], gonderici.IstenenModeller);
+        Assert.Empty(_beklemeler);
+    }
+
+    [Fact]
+    public async Task HataliIstek400_TekrarYok_TekIstek()
+    {
+        var gonderici = new SiraliSahteGonderici().Ekle(Ana, HttpStatusCode.BadRequest);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Olustur(gonderici).SorAsync("t", "m"));
+
+        Assert.Equal([Ana], gonderici.IstenenModeller);
+    }
+
+    [Fact]
+    public async Task HepsiYogun503_DostuMesajVerir_HamKodGostermez()
+    {
+        var gonderici = new SiraliSahteGonderici()
+            .Ekle(Ana, HttpStatusCode.ServiceUnavailable)
+            .Ekle(Yedek1, HttpStatusCode.ServiceUnavailable)
+            .Ekle(Yedek2, HttpStatusCode.ServiceUnavailable);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(() => Olustur(gonderici).SorAsync("t", "m"));
+
+        Assert.Equal("Yapay zeka şu an çok yoğun. Lütfen biraz sonra tekrar deneyin.", hata.Message);
+        Assert.DoesNotContain("503", hata.Message);
+        Assert.Equal(9, gonderici.IstenenModeller.Count);   // 3 model × 3 deneme
+    }
+
+    [Fact]
+    public async Task HepsiCokIstek429_MevcutMesajVerir()
+    {
+        var gonderici = new SiraliSahteGonderici()
+            .Ekle(Ana, HttpStatusCode.TooManyRequests)
+            .Ekle(Yedek1, HttpStatusCode.TooManyRequests)
+            .Ekle(Yedek2, HttpStatusCode.TooManyRequests);
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(() => Olustur(gonderici).SorAsync("t", "m"));
+
+        Assert.Equal("Yapay zekaya çok fazla istek gönderildi. Bir dakika sonra tekrar deneyin.", hata.Message);
+    }
+
+    [Fact]
+    public async Task HicModelYok404_ModelAdiMesajiVerir()
+    {
+        var gonderici = new SiraliSahteGonderici();   // Hiçbir model tanımlı değil → hepsi 404
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(() => Olustur(gonderici).SorAsync("t", "m"));
+
+        Assert.Equal("Yapay zeka modeli bulunamadı. Ayarlardaki model adını kontrol edin.", hata.Message);
+        Assert.Equal([Ana, Yedek1, Yedek2], gonderici.IstenenModeller);
+    }
+
+    [Fact]
+    public void ModelListesi_AnaModelIlkte_TekrarlarCikarilir()
+    {
+        var gemini = new GeminiServisi(new HttpClient(new SiraliSahteGonderici()), "a", "gemini-3.6-flash");
+
+        Assert.Equal(["gemini-3.6-flash", "gemini-3.5-flash-lite"], gemini.Modeller);
+        Assert.Equal("gemini-3.8-flash", GeminiServisi.VarsayilanModel);
     }
 }

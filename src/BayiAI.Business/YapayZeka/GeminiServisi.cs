@@ -1,4 +1,5 @@
-﻿using System.Net.Http.Json;
+﻿using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using BayiAI.Core.Interfaces;
 
@@ -9,20 +10,55 @@ namespace BayiAI.Business.YapayZeka;
 // sadece bu sınıfın bir benzerini yazarız, diğer kodlara dokunmayız (arayüze göre programlama).
 //
 // Nasıl çalışır? İnternet üzerinden Gemini'nin adresine JSON gönderir, cevap olarak JSON alır (REST API).
+//
+// DAYANIKLILIK: Gemini bazen "çok yoğunum" (503) veya "çok fazla istek" (429) der. Bu durumda hemen pes etmeyiz:
+//   1) Aynı modeli kısa beklemelerle (1 sn, 2 sn) en fazla 2 kez daha deneriz.
+//   2) Yine olmazsa sıradaki YEDEK modele geçeriz (ör. ana model yoğunsa daha hafif bir model).
+//   3) Hepsi başarısız olursa kullanıcıya ham kod yerine anlaşılır bir Türkçe mesaj gösteririz.
 public class GeminiServisi : IYapayZekaServisi
 {
+    // appsettings'te model yazılmamışsa kullanılacak model.
+    public const string VarsayilanModel = "gemini-3.8-flash";
+
+    // appsettings'te "YapayZeka:YedekModeller" yoksa kullanılacak yedekler (sırayla denenir).
+    public static readonly IReadOnlyList<string> VarsayilanYedekModeller = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
+
+    // Aynı modelde en fazla kaç kez TEKRAR denenecek (ilk deneme hariç) ve her tekrardan önce ne kadar beklenecek.
+    private static readonly TimeSpan[] TekrarBeklemeleri = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
+
+    private const string YogunMesaji = "Yapay zeka şu an çok yoğun. Lütfen biraz sonra tekrar deneyin.";
+    private const string CokIstekMesaji = "Yapay zekaya çok fazla istek gönderildi. Bir dakika sonra tekrar deneyin.";
+    private const string ModelYokMesaji = "Yapay zeka modeli bulunamadı. Ayarlardaki model adını kontrol edin.";
+    private const string AnahtarGecersizMesaji = "Yapay zeka API anahtarı geçersiz.";
+    private const string HataliIstekMesaji = "Yapay zekaya gönderilen istek hatalı. Lütfen sorunuzu değiştirip tekrar deneyin.";
+
     // HttpClient: .NET'in internete istek atan sınıfı. Dışarıdan verilir, testte sahtesini verebilelim diye.
     private readonly HttpClient _http;
     private readonly string _apiAnahtari;
-    private readonly string _model;
+    // Denenecek modeller: önce ana model, sonra yedekler. Aynı isim iki kez yazılmışsa bir kez denenir.
+    private readonly IReadOnlyList<string> _modeller;
+    // Bekleme işlemi dışarıdan verilebilir: testlerde gerçekten saniyelerce beklememek için "hiç bekleme" verilir.
+    private readonly Func<TimeSpan, CancellationToken, Task> _bekle;
 
     // apiAnahtari: appsettings.json'daki "YapayZeka:ApiAnahtari". Asla koda veya GitHub'a yazılmaz.
-    public GeminiServisi(HttpClient http, string apiAnahtari, string model = "gemini-2.5-flash")
+    // yedekModeller: null ise varsayılan yedekler kullanılır. Boş liste verilirse yedek kullanılmaz.
+    // bekle: null ise gerçek bekleme (Task.Delay) kullanılır.
+    public GeminiServisi(HttpClient http, string apiAnahtari, string model = VarsayilanModel,
+        IEnumerable<string>? yedekModeller = null, Func<TimeSpan, CancellationToken, Task>? bekle = null)
     {
         _http = http;
         _apiAnahtari = apiAnahtari;
-        _model = model;
+        _modeller = new[] { string.IsNullOrWhiteSpace(model) ? VarsayilanModel : model }
+            .Concat(yedekModeller ?? VarsayilanYedekModeller)
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Select(m => m.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _bekle = bekle ?? ((sure, iptal) => Task.Delay(sure, iptal));
     }
+
+    // Denenecek model sırası (bilgi amaçlı, testlerde de işe yarar).
+    public IReadOnlyList<string> Modeller => _modeller;
 
     // sistemTalimati: Yapay zekanın "rolü" ve kuralları (ör. "Sen bir finans asistanısın, Türkçe cevap ver").
     // kullaniciMesaji: Asıl soru ve veriler.
@@ -33,8 +69,6 @@ public class GeminiServisi : IYapayZekaServisi
         if (string.IsNullOrWhiteSpace(_apiAnahtari) || _apiAnahtari.StartsWith("BURAYA"))
             throw new InvalidOperationException("Yapay zeka API anahtarı girilmemiş. appsettings.json dosyasına anahtarınızı yazın.");
 
-        string adres = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent";
-
         // Gemini'nin beklediği JSON biçimi. "new { ... }": Adı olmayan (anonim) bir nesne. JSON'a aynen bu şekilde çevrilir:
         // { "system_instruction": { "parts": [ { "text": "..." } ] },
         //   "contents": [ { "role": "user", "parts": [ { "text": "..." } ] } ] }
@@ -44,6 +78,57 @@ public class GeminiServisi : IYapayZekaServisi
             contents = new[] { new { role = "user", parts = new[] { new { text = kullaniciMesaji } } } }
         };
 
+        // Son alınan hata kodu: hepsi başarısız olursa kullanıcıya hangi mesajı göstereceğimizi belirler.
+        HttpStatusCode sonHata = HttpStatusCode.ServiceUnavailable;
+
+        foreach (string model in _modeller)
+        {
+            // deneme 0 = ilk deneme, 1 ve 2 = tekrarlar.
+            for (int deneme = 0; ; deneme++)
+            {
+                var (kod, json) = await IstekGonderAsync(model, govde, iptal);
+
+                // 2xx: Başarılı, cevabı oku ve dön.
+                if ((int)kod is >= 200 and < 300)
+                    return CevaptanMetniAl(json);
+
+                sonHata = kod;
+
+                // Anahtar hatası (401/403) veya hatalı istek (400): Tekrar denemek veya model değiştirmek işe yaramaz.
+                if (kod is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                    throw new InvalidOperationException(AnahtarGecersizMesaji);
+                if (kod == HttpStatusCode.BadRequest)
+                    throw new InvalidOperationException(HataliIstekMesaji);
+
+                // Geçici hatalar (503 yoğun, 429 çok istek, 500 sunucu hatası): Biraz bekleyip aynı modeli tekrar dene.
+                bool geciciHata = kod is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests
+                    or HttpStatusCode.InternalServerError;
+                if (geciciHata && deneme < TekrarBeklemeleri.Length)
+                {
+                    await _bekle(TekrarBeklemeleri[deneme], iptal);
+                    continue;
+                }
+
+                // 404 (model yok), tekrarları biten geçici hata veya bilinmeyen başka bir kod: sıradaki modele geç.
+                break;
+            }
+        }
+
+        // Hiçbir model cevap veremedi: ham kod yerine anlaşılır mesaj göster (son alınan hataya göre).
+        throw new InvalidOperationException(sonHata switch
+        {
+            HttpStatusCode.TooManyRequests => CokIstekMesaji,
+            HttpStatusCode.NotFound => ModelYokMesaji,
+            _ => YogunMesaji
+        });
+    }
+
+    // Tek bir modele tek bir istek atar; durum kodunu ve gelen metni döner.
+    // Not: Aynı HttpRequestMessage iki kez gönderilemez, bu yüzden her denemede yenisi oluşturulur.
+    private async Task<(HttpStatusCode Kod, string Json)> IstekGonderAsync(string model, object govde, CancellationToken iptal)
+    {
+        string adres = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
+
         // using: İş bitince isteği ve cevabı bellekten temizle.
         using var istek = new HttpRequestMessage(HttpMethod.Post, adres) { Content = JsonContent.Create(govde) };
         // Anahtarı adrese (URL) değil, başlığa (header) koyuyoruz. Adresler log'lara yazılabilir, anahtar sızmasın.
@@ -51,19 +136,14 @@ public class GeminiServisi : IYapayZekaServisi
 
         using var cevap = await _http.SendAsync(istek, iptal);
         string json = await cevap.Content.ReadAsStringAsync(iptal);
+        return (cevap.StatusCode, json);
+    }
 
-        // 200 dışında bir kod geldiyse (400 hatalı istek, 403 anahtar yanlış, 429 çok fazla istek...)
-        if (!cevap.IsSuccessStatusCode)
-            throw new InvalidOperationException(cevap.StatusCode switch
-            {
-                System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized => "Yapay zeka API anahtarı geçersiz.",
-                System.Net.HttpStatusCode.TooManyRequests => "Yapay zekaya çok fazla istek gönderildi. Bir dakika sonra tekrar deneyin.",
-                _ => $"Yapay zeka hata döndürdü (kod {(int)cevap.StatusCode})."
-            });
-
-        // Cevaptaki metni çıkar: candidates[0].content.parts[0].text
-        // JsonNode: JSON'u sınıf yazmadan, ağaç gibi gezmemizi sağlar. ?. → Bir parça yoksa hata verme, null dön.
-        // "as JsonArray" + FirstOrDefault: Liste boşsa [0] gibi hata fırlatmaz, null döner.
+    // Cevaptaki metni çıkar: candidates[0].content.parts[0].text
+    // JsonNode: JSON'u sınıf yazmadan, ağaç gibi gezmemizi sağlar. ?. → Bir parça yoksa hata verme, null dön.
+    // "as JsonArray" + FirstOrDefault: Liste boşsa [0] gibi hata fırlatmaz, null döner.
+    private static string CevaptanMetniAl(string json)
+    {
         string? metin;
         try
         {

@@ -30,11 +30,17 @@ public static class ServisKurulumu
         s.AddSingleton<OturumBilgisi>();          // Giriş yapan kullanıcı: program boyunca tek
         s.AddSingleton(TimeProvider.System);      // Gerçek saat (testlerde sahte saat kullanıyorduk)
 
-        // Yapay zeka: Gemini. Anahtar ve model appsettings.json'dan gelir.
+        // Yapay zeka: Gemini. Anahtar, model ve yedek modeller appsettings.json'dan gelir.
+        // "YapayZeka:YedekModeller" bir dizidir (["model-a", "model-b"]). Yazılmamışsa varsayılan yedekler kullanılır.
+        var yedekModeller = ayarlar.GetSection("YapayZeka:YedekModeller").GetChildren()
+            .Select(c => c.Value ?? "")
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .ToList();
         s.AddSingleton<IYapayZekaServisi>(_ => new GeminiServisi(
             new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
             ayarlar["YapayZeka:ApiAnahtari"] ?? "",
-            ayarlar["YapayZeka:Model"] ?? "gemini-2.5-flash"));
+            ayarlar["YapayZeka:Model"] ?? GeminiServisi.VarsayilanModel,
+            yedekModeller.Count > 0 ? yedekModeller : null));
 
         // ---------- Veritabanı (Scoped) ----------
         string baglanti = ayarlar.GetConnectionString("BayiAI")
