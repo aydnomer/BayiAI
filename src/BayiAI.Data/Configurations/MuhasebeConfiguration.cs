@@ -1,4 +1,4 @@
-using BayiAI.Core.Entities;
+﻿using BayiAI.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -56,5 +56,18 @@ public class CariHareketConfiguration : IEntityTypeConfiguration<CariHareket>
         b.HasOne(x => x.Bayi).WithMany(x => x.CariHareketler).HasForeignKey(x => x.BayiId);
         b.HasOne(x => x.Fatura).WithMany().HasForeignKey(x => x.FaturaId);
         b.HasOne(x => x.Tahsilat).WithMany().HasForeignKey(x => x.TahsilatId);
+    }
+}
+
+public class MasrafConfiguration : IEntityTypeConfiguration<Masraf>
+{
+    public void Configure(EntityTypeBuilder<Masraf> b)
+    {
+        b.ToTable("Masraf", t => t.HasCheckConstraint("CK_Masraf_Tutar", "[Tutar] > 0"));
+        b.Property(x => x.Kategori).HasMaxLength(50).IsRequired();
+        b.Property(x => x.Aciklama).HasMaxLength(300);
+        b.HasIndex(x => x.Tarih);   // Tarih aralığı raporları hızlı çalışsın
+        b.HasOne(x => x.KasaBanka).WithMany().HasForeignKey(x => x.KasaBankaId);
+        b.HasOne<Kullanici>().WithMany().HasForeignKey(x => x.KullaniciId);
     }
 }

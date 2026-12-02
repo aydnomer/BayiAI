@@ -1,4 +1,4 @@
-using BayiAI.Core.Exceptions;
+﻿using BayiAI.Core.Exceptions;
 
 namespace BayiAI.Core.Entities;
 
@@ -51,4 +51,29 @@ public class Bayi : BaseEntity
 
     public List<Siparis> Siparisler { get; set; } = new();
     public List<CariHareket> CariHareketler { get; set; } = new();
+}
+
+/// <summary>
+/// Bir bayiye, bir ürün için anlaşılmış özel fiyat. Siparişte liste fiyatı yerine bu fiyat kullanılır.
+/// Bir bayi-ürün çifti için tek kayıt olur (veritabanında UNIQUE index).
+/// </summary>
+public class BayiOzelFiyat : BaseEntity
+{
+    private decimal _fiyat;
+
+    public int BayiId { get; set; }
+    public Bayi? Bayi { get; set; }
+    public int UrunId { get; set; }
+    public Urun? Urun { get; set; }
+
+    // KDV hariç birim fiyat.
+    public decimal Fiyat
+    {
+        get => _fiyat;
+        set
+        {
+            if (value <= 0) throw new IsKuraliException("Özel fiyat sıfırdan büyük olmalı.");
+            _fiyat = value;
+        }
+    }
 }

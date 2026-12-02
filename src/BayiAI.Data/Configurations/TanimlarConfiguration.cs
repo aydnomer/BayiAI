@@ -13,6 +13,8 @@ public class KullaniciConfiguration : IEntityTypeConfiguration<Kullanici>
         b.Property(x => x.KullaniciAdi).HasMaxLength(50).IsRequired();
         b.Property(x => x.SifreHash).HasMaxLength(256).IsRequired();
         b.HasIndex(x => x.KullaniciAdi).IsUnique();
+        b.Property(x => x.Eposta).HasMaxLength(100);
+        b.Property(x => x.Telefon).HasMaxLength(20);
 
         // YENİ: Kilit kolonları. Tabloda zaten kullanıcılar var; yeni kolon eklenince
         // o satırlar boş kalmasın diye SQL'de DEFAULT değer veriyoruz.

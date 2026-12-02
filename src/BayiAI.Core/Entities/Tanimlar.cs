@@ -1,4 +1,4 @@
-using BayiAI.Core.Enums;
+﻿using BayiAI.Core.Enums;
 
 namespace BayiAI.Core.Entities;
 
@@ -27,6 +27,10 @@ public class Kullanici : BaseEntity
 
     // false yapılırsa kullanıcı sisteme giremez. Varsayılan: aktif.
     public bool AktifMi { get; set; } = true;
+
+    // İletişim bilgileri (zorunlu değil). Şifre sıfırlama ve bildirimler için.
+    public string? Eposta { get; set; }
+    public string? Telefon { get; set; }
 
     // private set: Bu değerleri dışarıdan kimse direkt değiştiremez,
     // sadece aşağıdaki metotlar değiştirebilir. Buna KAPSÜLLEME denir (OOP'nin temel ilkesi).

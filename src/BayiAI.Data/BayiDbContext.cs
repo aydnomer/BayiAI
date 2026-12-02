@@ -1,4 +1,4 @@
-using System.Linq.Expressions;
+﻿using System.Linq.Expressions;
 using BayiAI.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +15,7 @@ public class BayiDbContext : DbContext
 
     // Bayi
     public DbSet<Bayi> Bayiler => Set<Bayi>();
+    public DbSet<BayiOzelFiyat> BayiOzelFiyatlari => Set<BayiOzelFiyat>();
 
     // Ürün ve stok
     public DbSet<Urun> Urunler => Set<Urun>();
@@ -30,6 +31,7 @@ public class BayiDbContext : DbContext
     public DbSet<KasaBanka> KasaBankalar => Set<KasaBanka>();
     public DbSet<Tahsilat> Tahsilatlar => Set<Tahsilat>();
     public DbSet<CariHareket> CariHareketler => Set<CariHareket>();
+    public DbSet<Masraf> Masraflar => Set<Masraf>();
 
     // Sistem
     public DbSet<IslemLog> IslemLoglari => Set<IslemLog>();

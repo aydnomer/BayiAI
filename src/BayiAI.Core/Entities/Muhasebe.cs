@@ -1,4 +1,4 @@
-using BayiAI.Core.Enums;
+﻿using BayiAI.Core.Enums;
 using BayiAI.Core.Exceptions;
 
 namespace BayiAI.Core.Entities;
@@ -109,4 +109,30 @@ public class CariHareket : BaseEntity
     public decimal Borc { get; private set; }
     public decimal Alacak { get; private set; }
     public string? Aciklama { get; private set; }
+}
+
+/// <summary>
+/// Firmanın gideri (kira, maaş, yakıt...). Para hangi kasadan / bankadan çıktıysa onun bakiyesini düşürür.
+/// Tutar kapsülleme ile korunur: sıfır veya eksi tutar nesneye hiç giremez.
+/// </summary>
+public class Masraf : BaseEntity
+{
+    private decimal _tutar;
+
+    public DateTime Tarih { get; set; } = DateTime.Now;
+    public int KasaBankaId { get; set; }
+    public KasaBanka? KasaBanka { get; set; }
+    public string Kategori { get; set; } = "";   // Kira, Maaş, Yakıt, Fatura (elektrik/su), Diğer...
+    public string? Aciklama { get; set; }
+    public int KullaniciId { get; set; }
+
+    public decimal Tutar
+    {
+        get => _tutar;
+        set
+        {
+            if (value <= 0) throw new IsKuraliException("Masraf tutarı sıfırdan büyük olmalı.");
+            _tutar = value;
+        }
+    }
 }

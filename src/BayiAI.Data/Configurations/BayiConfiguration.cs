@@ -1,4 +1,4 @@
-using BayiAI.Core.Entities;
+﻿using BayiAI.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -29,5 +29,19 @@ public class BayiConfiguration : IEntityTypeConfiguration<Bayi>
 
         b.HasOne(x => x.Bolge).WithMany(x => x.Bayiler).HasForeignKey(x => x.BolgeId);
         b.HasOne(x => x.SorumluKullanici).WithMany().HasForeignKey(x => x.SorumluKullaniciId);
+    }
+}
+
+public class BayiOzelFiyatConfiguration : IEntityTypeConfiguration<BayiOzelFiyat>
+{
+    public void Configure(EntityTypeBuilder<BayiOzelFiyat> b)
+    {
+        b.ToTable("BayiOzelFiyat", t => t.HasCheckConstraint("CK_BayiOzelFiyat_Fiyat", "[Fiyat] > 0"));
+
+        // Bir bayi-ürün çifti için tek (silinmemiş) kayıt. Filtre: Silinen kayıt yeniden eklemeyi engellemesin.
+        b.HasIndex(x => new { x.BayiId, x.UrunId }).IsUnique().HasFilter("[SilindiMi] = 0");
+
+        b.HasOne(x => x.Bayi).WithMany().HasForeignKey(x => x.BayiId);
+        b.HasOne(x => x.Urun).WithMany().HasForeignKey(x => x.UrunId);
     }
 }

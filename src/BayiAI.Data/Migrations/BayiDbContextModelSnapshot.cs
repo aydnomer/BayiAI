@@ -156,6 +156,48 @@ namespace BayiAI.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BayiAI.Core.Entities.BayiOzelFiyat", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BayiId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Fiyat")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("KayitTarihi")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
+                    b.Property<bool>("SilindiMi")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("UrunId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UrunId");
+
+                    b.HasIndex("BayiId", "UrunId")
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
+
+                    b.ToTable("BayiOzelFiyat", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BayiOzelFiyat_Fiyat", "[Fiyat] > 0");
+                        });
+                });
+
             modelBuilder.Entity("BayiAI.Core.Entities.Bolge", b =>
                 {
                     b.Property<int>("Id")
@@ -520,6 +562,10 @@ namespace BayiAI.Data.Migrations
                     b.Property<bool>("AktifMi")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Eposta")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int>("HataliGirisSayisi")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -559,12 +605,70 @@ namespace BayiAI.Data.Migrations
                     b.Property<DateTime?>("SonGirisTarihi")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Telefon")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("KullaniciAdi")
                         .IsUnique();
 
                     b.ToTable("Kullanici", (string)null);
+                });
+
+            modelBuilder.Entity("BayiAI.Core.Entities.Masraf", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Aciklama")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("KasaBankaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kategori")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("KayitTarihi")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
+                    b.Property<int>("KullaniciId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SilindiMi")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("Tarih")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Tutar")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KasaBankaId");
+
+                    b.HasIndex("KullaniciId");
+
+                    b.HasIndex("Tarih");
+
+                    b.ToTable("Masraf", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Masraf_Tutar", "[Tutar] > 0");
+                        });
                 });
 
             modelBuilder.Entity("BayiAI.Core.Entities.NumaraSerisi", b =>
@@ -1040,6 +1144,25 @@ namespace BayiAI.Data.Migrations
                     b.Navigation("SorumluKullanici");
                 });
 
+            modelBuilder.Entity("BayiAI.Core.Entities.BayiOzelFiyat", b =>
+                {
+                    b.HasOne("BayiAI.Core.Entities.Bayi", "Bayi")
+                        .WithMany()
+                        .HasForeignKey("BayiId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BayiAI.Core.Entities.Urun", "Urun")
+                        .WithMany()
+                        .HasForeignKey("UrunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Bayi");
+
+                    b.Navigation("Urun");
+                });
+
             modelBuilder.Entity("BayiAI.Core.Entities.CariHareket", b =>
                 {
                     b.HasOne("BayiAI.Core.Entities.Bayi", "Bayi")
@@ -1100,6 +1223,23 @@ namespace BayiAI.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("UstKategori");
+                });
+
+            modelBuilder.Entity("BayiAI.Core.Entities.Masraf", b =>
+                {
+                    b.HasOne("BayiAI.Core.Entities.KasaBanka", "KasaBanka")
+                        .WithMany()
+                        .HasForeignKey("KasaBankaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BayiAI.Core.Entities.Kullanici", null)
+                        .WithMany()
+                        .HasForeignKey("KullaniciId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("KasaBanka");
                 });
 
             modelBuilder.Entity("BayiAI.Core.Entities.Sevkiyat", b =>
