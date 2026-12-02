@@ -12,7 +12,7 @@ public enum OdemeTipi : byte { Nakit = 1, Havale = 2, Cek = 3, KrediKarti = 4 }
 
 public enum CariIslemTipi : byte { Fatura = 1, Tahsilat = 2, Iade = 3, Duzeltme = 4 }
 
-public enum AiIslemTipi : byte { SiparisTahmini = 1, RiskYorumu = 2, DogalDilSorgu = 3 }
+public enum AiIslemTipi : byte { SiparisTahmini = 1, RiskYorumu = 2, DogalDilSorgu = 3, SesiYaziyaCevirme = 4 }
 
 // Programdaki her işlemin bir "yetki" adı var. Roller bu yetkilerle eşleştirilecek.
 // enum: Sabit seçeneklerden oluşan liste. byte: Veritabanında 1 baytlık sayı olarak saklanır.

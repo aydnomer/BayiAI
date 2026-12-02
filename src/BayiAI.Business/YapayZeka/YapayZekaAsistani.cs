@@ -205,31 +205,19 @@ public class YapayZekaAsistani : ServisBase
     // ---------- 4) SESLİ SORU: SESİ YAZIYA ÇEVİR ----------
     // Mikrofondan alınan kayıt yazıya çevrilir. Metin soru kutusuna yazılır, OTOMATİK GÖNDERİLMEZ:
     // Kullanıcı yanlış anlaşılan kelimeleri görüp düzeltebilsin.
-    // Not: Bu adım AiIslem tablosuna yazılmaz; asıl soru "Sor" ile gönderildiğinde zaten kaydedilir.
+    // Kayıt: Bu adım da AiIslem tablosuna yazılır (girdi olarak sesin kendisi değil, süresi ve boyutu);
+    // hata olursa teknik ayrıntı kayıttan görülebilir.
     public async Task<IslemSonucu<string>> SesiYaziyaCevirAsync(byte[]? ses, TimeSpan sure, CancellationToken iptal = default)
     {
         if (YetkiHatasi(Yetki.YapayZeka) is string yetkiHatasi) return IslemSonucu<string>.Hata(yetkiHatasi);
         if (SesKurallari.Dogrula(ses, sure) is string kuralHatasi) return IslemSonucu<string>.Hata(kuralHatasi);
 
-        string metin;
-        try
-        {
-            metin = await _ai.SesiYaziyaCevirAsync(ses!, "audio/wav", iptal);
-        }
-        catch (HttpRequestException)
-        {
-            return IslemSonucu<string>.Hata("Yapay zekaya bağlanılamadı. İnternet bağlantınızı kontrol edin.");
-        }
-        catch (TaskCanceledException)
-        {
-            return IslemSonucu<string>.Hata("Yapay zeka zamanında cevap vermedi. Biraz sonra tekrar deneyin.");
-        }
-        catch (InvalidOperationException ex)
-        {
-            return IslemSonucu<string>.Hata(ex.Message);
-        }
+        string girdi = $"[Ses kaydı: {sure.TotalSeconds.ToString("N1", Tr)} sn, {ses!.Length.ToString("N0", Tr)} bayt]";
+        var sonuc = await CagirVeKaydetAsync(AiIslemTipi.SesiYaziyaCevirme, girdi,
+                                             () => _ai.SesiYaziyaCevirAsync(ses, "audio/wav", iptal), iptal);
+        if (!sonuc.Basarili) return sonuc;
 
-        metin = YapayZekaMetni.MarkdownTemizle(metin);
+        string metin = sonuc.Veri ?? "";
         if (metin.Length == 0)
             return IslemSonucu<string>.Hata("Kayıtta anlaşılır bir konuşma bulunamadı. Tekrar deneyin.");
         // Soru kutusunun sınırını aşmasın.
@@ -273,27 +261,37 @@ public class YapayZekaAsistani : ServisBase
 
     // Yapay zekaya sorar, süreyi ölçer, soruyu ve cevabı (ya da hatayı) AiIslem tablosuna yazar.
     // Hata olursa program çökmez; kullanıcıya anlaşılır bir mesaj döner.
-    private async Task<IslemSonucu<string>> SorVeKaydetAsync(AiIslemTipi tip, string talimat, string mesaj)
+    private Task<IslemSonucu<string>> SorVeKaydetAsync(AiIslemTipi tip, string talimat, string mesaj) =>
+        CagirVeKaydetAsync(tip, mesaj, async () => await _ai.SorAsync(talimat, mesaj));
+
+    // Ortak akış: Yapay zekayı çağırır, süreyi ölçer, sonucu AiIslem tablosuna yazar.
+    // Hata olursa: Kullanıcıya Türkçe ve doğru nedeni söyleyen bir mesaj döner; teknik ayrıntı (hata türü, iç hata)
+    // kayda "Teknik:" satırı olarak yazılır. Böylece "neden bağlanamadı?" sorusu sonradan kayıttan görülebilir.
+    private async Task<IslemSonucu<string>> CagirVeKaydetAsync(AiIslemTipi tip, string girdi, Func<Task<string>> cagri,
+                                                                  CancellationToken iptal = default)
     {
         // Stopwatch: Kronometre. Cevabın kaç milisaniyede geldiğini ölçer.
         var kronometre = Stopwatch.StartNew();
         string? cevap = null;
         string? hata = null;
+        string? teknik = null;
 
         try
         {
             // Talimata rağmen gelebilecek Markdown işaretlerini (**kalın** gibi) temizle: Ekranda düz metin görünsün.
-            cevap = YapayZekaMetni.MarkdownTemizle(await _ai.SorAsync(talimat, mesaj));
+            cevap = YapayZekaMetni.MarkdownTemizle(await cagri());
         }
-        // HttpRequestException: İnternet yok veya sunucuya ulaşılamadı.
-        catch (HttpRequestException)
+        // HttpRequestException: İstek gönderilemedi (internet yok, bağlantı koptu, güvenli bağlantı kurulamadı...).
+        catch (HttpRequestException ex)
         {
-            hata = "Yapay zekaya bağlanılamadı. İnternet bağlantınızı kontrol edin.";
+            hata = BaglantiHatasiMesaji(ex);
+            teknik = TeknikAyrinti(ex);
         }
         // TaskCanceledException: Cevap çok geç geldi (zaman aşımı).
-        catch (TaskCanceledException)
+        catch (TaskCanceledException ex) when (!iptal.IsCancellationRequested)
         {
             hata = "Yapay zeka zamanında cevap vermedi. Biraz sonra tekrar deneyin.";
+            teknik = TeknikAyrinti(ex);
         }
         // InvalidOperationException: GeminiServisi'nin kendi anlaşılır hataları (anahtar yok, anahtar yanlış...).
         catch (InvalidOperationException ex)
@@ -307,13 +305,44 @@ public class YapayZekaAsistani : ServisBase
             KullaniciId = Oturum.KullaniciId,
             Tarih = Simdi,
             IslemTipi = tip,
-            Girdi = mesaj,
-            Cikti = cevap ?? $"HATA: {hata}",
+            Girdi = girdi,
+            Cikti = cevap ?? $"HATA: {hata}" + (teknik is null ? "" : $"\nTeknik: {teknik}"),
             SureMs = (int)kronometre.ElapsedMilliseconds
         });
         await _aiIslemleri.KaydetAsync();
 
         return cevap is null ? IslemSonucu<string>.Hata(hata!) : IslemSonucu<string>.Basari(cevap);
+    }
+
+    // Ağ hatasının TÜRÜNE göre kullanıcıya doğru nedeni söyler. Sadece gerçekten bağlantı yoksa "internet" der.
+    public static string BaglantiHatasiMesaji(HttpRequestException ex) => ex.HttpRequestError switch
+    {
+        HttpRequestError.NameResolutionError =>
+            "Yapay zeka sunucusunun adresi bulunamadı. İnternet bağlantınızı kontrol edin.",
+        HttpRequestError.ConnectionError =>
+            "Yapay zeka sunucusuna bağlanılamadı. İnternet bağlantınızı ve güvenlik duvarı ayarlarını kontrol edin.",
+        HttpRequestError.SecureConnectionError =>
+            "Yapay zeka sunucusuyla güvenli bağlantı kurulamadı. Bilgisayarın tarih/saat ayarını ve antivirüs/güvenlik duvarını kontrol edin.",
+        HttpRequestError.ResponseEnded or HttpRequestError.InvalidResponse or HttpRequestError.HttpProtocolError =>
+            "Yapay zeka sunucusu bağlantıyı beklenmedik şekilde kapattı. Biraz sonra tekrar deneyin.",
+        HttpRequestError.ProxyTunnelError =>
+            "Yapay zekaya bağlanırken proxy (ara sunucu) hatası oluştu. Ağ ayarlarınızı kontrol edin.",
+        // Türü belli olmayan hata: Neden kesin bilinmediği için iki olası nedeni de söyle.
+        _ => "Yapay zekaya istek gönderilemedi. İnternet bağlantınızı ve API anahtarını kontrol edin (ayrıntı yapay zeka işlem kaydına yazıldı)."
+    };
+
+    // Hatanın teknik özeti: türü, mesajı ve iç hataları (en fazla 1000 karakter). API anahtarı bu mesajlarda yer almaz:
+    // anahtar adreste değil başlıkta gönderiliyor ve .NET başlık değerlerini hata mesajına yazmıyor.
+    public static string TeknikAyrinti(Exception ex)
+    {
+        var parcalar = new List<string>();
+        for (Exception? e = ex; e != null; e = e.InnerException)
+        {
+            string ek = e is HttpRequestException h ? $" [HttpRequestError={h.HttpRequestError}{(h.StatusCode is null ? "" : $", StatusCode={(int)h.StatusCode}")}]" : "";
+            parcalar.Add($"{e.GetType().Name}: {e.Message}{ek}");
+        }
+        string metin = string.Join(" -> ", parcalar);
+        return metin.Length > 1000 ? metin[..1000] : metin;
     }
 
     // 6 ay öncesinin ayının ilk günü. Bugün 30 Kasım ise: 1 Haziran (Haz, Tem, Ağu, Eyl, Eki, Kas = 6 ay).

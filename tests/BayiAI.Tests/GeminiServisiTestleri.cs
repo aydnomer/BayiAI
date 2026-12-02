@@ -69,6 +69,13 @@ public class SiraliSahteGonderici : HttpMessageHandler
     }
 }
 
+// İŞLEVLİ SAHTE İNTERNET: Her istekte verilen işlevi çalıştırır (ağ hatası fırlatmak gibi senaryolar için).
+public class IslevliGonderici(Func<HttpResponseMessage> islev) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(islev());
+}
+
 // GeminiServisi testleri: Doğru adrese, doğru biçimde istek atıyor mu? Cevabı doğru okuyor mu?
 public class GeminiServisiTestleri
 {
@@ -292,6 +299,90 @@ public class GeminiServisiTestleri
 
         Assert.Equal(0, gonderici.IstekSayisi);
     }
+
+    // ---------- Anahtar sorunları ve ağ hataları ----------
+
+    [Theory]
+    [InlineData(" abc-123 ", "abc-123")]            // Baş/son boşluk
+    [InlineData("abc 123", "abc123")]           // Bölünmez boşluk (kopyalarken gelir)
+    [InlineData("﻿abc​123\r\n", "abc123")] // BOM, sıfır genişlikli boşluk, satır sonu
+    public void AnahtariTemizle_GorunmezKarakterleriSiler(string girdi, string beklenen)
+    {
+        Assert.Equal(beklenen, GeminiServisi.AnahtariTemizle(girdi));
+    }
+
+    [Fact]
+    public async Task AnahtardaTurkceKarakterVarsa_IstekAtilmaz_AnlasilirMesaj()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.OK, BasariliCevap);
+        var gemini = new GeminiServisi(new HttpClient(gonderici), "AIzaSyçok-yanlış");
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(() => gemini.SorAsync("t", "m"));
+
+        Assert.Equal(GeminiServisi.AnahtarKarakterMesaji, hata.Message);
+        Assert.Equal(0, gonderici.IstekSayisi);
+    }
+
+    [Fact]
+    public async Task BoslukluAnahtar_TemizlenipGonderilir()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.OK, BasariliCevap);
+        var gemini = new GeminiServisi(new HttpClient(gonderici), "  test-anahtar \r\n");
+
+        await gemini.SorAsync("t", "m");
+
+        Assert.Equal("test-anahtar", gonderici.SonIstek!.Headers.GetValues("x-goog-api-key").Single());
+    }
+
+    [Fact]
+    public async Task Google400AnahtarGecersiz_AnahtarMesajiVerir()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.BadRequest,
+            """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}""");
+        var gemini = new GeminiServisi(new HttpClient(gonderici), "yanlis-anahtar");
+
+        var hata = await Assert.ThrowsAsync<InvalidOperationException>(() => gemini.SorAsync("t", "m"));
+
+        Assert.Equal("Yapay zeka API anahtarı geçersiz.", hata.Message);
+        Assert.Equal(1, gonderici.IstekSayisi);
+    }
+
+    [Fact]
+    public async Task GeciciAgHatasi_TekrarDenenir_SonraBasarili()
+    {
+        int sayac = 0;
+        var gonderici = new IslevliGonderici(() =>
+        {
+            if (++sayac == 1) throw new HttpRequestException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(BasariliCevap, Encoding.UTF8, "application/json") };
+        });
+
+        string cevap = await Olustur2(gonderici).SorAsync("t", "m");
+
+        Assert.Equal("Merhaba, ben Gemini.", cevap);
+        Assert.Equal(2, sayac);
+        Assert.Equal([TimeSpan.FromSeconds(1)], _beklemeler);
+    }
+
+    [Fact]
+    public async Task AgHatasiSurerse_HttpRequestException_YukariIletilir()
+    {
+        int sayac = 0;
+        var gonderici = new IslevliGonderici(() =>
+        {
+            sayac++;
+            throw new HttpRequestException(HttpRequestError.ConnectionError, "Bağlantı reddedildi");
+        });
+
+        var hata = await Assert.ThrowsAsync<HttpRequestException>(() => Olustur2(gonderici).SorAsync("t", "m"));
+
+        Assert.Equal(HttpRequestError.ConnectionError, hata.HttpRequestError);
+        Assert.Equal(3, sayac);   // İlk deneme + 2 tekrar
+    }
+
+    private GeminiServisi Olustur2(HttpMessageHandler gonderici) =>
+        new(new HttpClient(gonderici), "test-anahtar", Ana, [Yedek1, Yedek2],
+            (sure, _) => { _beklemeler.Add(sure); return Task.CompletedTask; });
 
     [Fact]
     public void ModelListesi_AnaModelIlkte_TekrarlarCikarilir()

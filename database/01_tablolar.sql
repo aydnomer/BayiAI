@@ -238,7 +238,7 @@ CREATE TABLE AiIslem (
     Id           INT IDENTITY(1,1) PRIMARY KEY,
     KullaniciId  INT NULL,
     Tarih        DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-    IslemTipi    TINYINT NOT NULL,           -- 1 SiparisTahmini, 2 RiskYorumu, 3 DogalDilSorgu
+    IslemTipi    TINYINT NOT NULL,           -- 1 SiparisTahmini, 2 RiskYorumu, 3 DogalDilSorgu, 4 SesiYaziyaCevirme
     Girdi        NVARCHAR(MAX) NOT NULL,
     Cikti        NVARCHAR(MAX) NULL,
     SureMs       INT NULL,

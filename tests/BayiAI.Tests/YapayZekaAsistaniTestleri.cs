@@ -346,7 +346,41 @@ public class YapayZekaAsistaniTestleri
         Assert.Equal("Bu ay en çok hangi ürün sattı?", sonuc.Veri);
         Assert.Same(wav, _ai.SonSes);
         Assert.Equal(0, _ai.SoruSayisi);              // Otomatik soru SORULMAZ
-        Assert.Empty(_aiIslemleri.Kayitlar);          // Yazıya çevirme kaydedilmez
+        // Yazıya çevirme kaydedilir: Girdi olarak sesin kendisi değil, süresi ve boyutu.
+        var kayit = Assert.Single(_aiIslemleri.Kayitlar);
+        Assert.Equal(AiIslemTipi.SesiYaziyaCevirme, kayit.IslemTipi);
+        Assert.Contains("Ses kaydı", kayit.Girdi);
+    }
+
+    [Fact]
+    public async Task BaglantiKurulamazsa_InternetMesaji_TeknikAyrintiKayda()
+    {
+        _ai.FirlatilacakHata = new HttpRequestException(HttpRequestError.ConnectionError, "No such host",
+                                                        new System.Net.Sockets.SocketException(10061));
+
+        var sonuc = await _asistan.SoruSorAsync("Stok?");
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("İnternet", sonuc.Mesaj);
+        var kayit = Assert.Single(_aiIslemleri.Kayitlar);
+        Assert.Contains("Teknik:", kayit.Cikti);
+        Assert.Contains("ConnectionError", kayit.Cikti);
+        Assert.Contains("SocketException", kayit.Cikti);   // İç hata da kayıtta
+    }
+
+    [Fact]
+    public async Task SunucuBaglantiyiKeserse_InternetDenmez_DogruNedenSoylenir()
+    {
+        _ai.FirlatilacakHata = new HttpRequestException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(SahteWav(), TimeSpan.FromSeconds(3));
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("beklenmedik", sonuc.Mesaj);
+        Assert.DoesNotContain("İnternet", sonuc.Mesaj);
+        var kayit = Assert.Single(_aiIslemleri.Kayitlar);
+        Assert.Equal(AiIslemTipi.SesiYaziyaCevirme, kayit.IslemTipi);
+        Assert.Contains("ResponseEnded", kayit.Cikti);
     }
 
     [Fact]

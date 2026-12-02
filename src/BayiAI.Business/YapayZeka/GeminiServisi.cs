@@ -31,6 +31,10 @@ public class GeminiServisi : IYapayZekaServisi
     private const string ModelYokMesaji = "Yapay zeka modeli bulunamadı. Ayarlardaki model adını kontrol edin.";
     private const string AnahtarGecersizMesaji = "Yapay zeka API anahtarı geçersiz.";
     private const string HataliIstekMesaji = "Yapay zekaya gönderilen istek hatalı. Lütfen sorunuzu değiştirip tekrar deneyin.";
+    private const string AnahtarGirilmemisMesaji = "Yapay zeka API anahtarı girilmemiş. appsettings.json dosyasına anahtarınızı yazın.";
+    public const string AnahtarKarakterMesaji =
+        "Yapay zeka API anahtarında geçersiz bir karakter var (Türkçe harf veya kopyalarken araya giren özel bir karakter olabilir). " +
+        "appsettings.json dosyasındaki anahtarı silip Google AI Studio'dan yeniden kopyalayıp yapıştırın.";
 
     // HttpClient: .NET'in internete istek atan sınıfı. Dışarıdan verilir, testte sahtesini verebilelim diye.
     private readonly HttpClient _http;
@@ -47,7 +51,7 @@ public class GeminiServisi : IYapayZekaServisi
         IEnumerable<string>? yedekModeller = null, Func<TimeSpan, CancellationToken, Task>? bekle = null)
     {
         _http = http;
-        _apiAnahtari = apiAnahtari;
+        _apiAnahtari = AnahtariTemizle(apiAnahtari);
         _modeller = new[] { string.IsNullOrWhiteSpace(model) ? VarsayilanModel : model }
             .Concat(yedekModeller ?? VarsayilanYedekModeller)
             .Where(m => !string.IsNullOrWhiteSpace(m))
@@ -60,14 +64,31 @@ public class GeminiServisi : IYapayZekaServisi
     // Denenecek model sırası (bilgi amaçlı, testlerde de işe yarar).
     public IReadOnlyList<string> Modeller => _modeller;
 
+    // Anahtarı kopyalarken araya girebilen boşlukları ve görünmez karakterleri siler:
+    // normal/bölünmez boşluk, satır sonu, sekme, sıfır genişlikli karakterler (U+200B..U+200D), BOM (U+FEFF).
+    // Neden? Bu karakterler istek başlığına (x-goog-api-key) girince .NET isteği hiç göndermez ve
+    // "bağlanılamadı" türünden yanıltıcı bir hata (HttpRequestException) verir.
+    public static string AnahtariTemizle(string? anahtar) =>
+        new string((anahtar ?? "").Where(c => !char.IsWhiteSpace(c) && c is not ('​' or '‌' or '‍' or '﻿')).ToArray());
+
+    // Anahtar kullanılabilir mi? Değilse kullanıcıya gösterilecek mesajla hata fırlatır.
+    private void AnahtariDogrula()
+    {
+        if (string.IsNullOrWhiteSpace(_apiAnahtari) || _apiAnahtari.StartsWith("BURAYA"))
+            throw new InvalidOperationException(AnahtarGirilmemisMesaji);
+        // Google anahtarları sadece İngilizce harf, rakam, "-" ve "_" içerir. Türkçe harf veya özel karakter varsa
+        // istek başlığa yazılamaz: Göndermeden önce anlaşılır bir mesajla durduruyoruz.
+        if (_apiAnahtari.Any(c => c > 127 || char.IsControl(c)))
+            throw new InvalidOperationException(AnahtarKarakterMesaji);
+    }
+
     // sistemTalimati: Yapay zekanın "rolü" ve kuralları (ör. "Sen bir finans asistanısın, Türkçe cevap ver").
     // kullaniciMesaji: Asıl soru ve veriler.
     // iptal: Kullanıcı beklemekten vazgeçerse isteği yarıda kesmek için.
     public async Task<string> SorAsync(string sistemTalimati, string kullaniciMesaji, CancellationToken iptal = default)
     {
-        // Anahtar girilmemişse boşuna istek atma, ne yapılacağını söyle.
-        if (string.IsNullOrWhiteSpace(_apiAnahtari) || _apiAnahtari.StartsWith("BURAYA"))
-            throw new InvalidOperationException("Yapay zeka API anahtarı girilmemiş. appsettings.json dosyasına anahtarınızı yazın.");
+        // Anahtar girilmemiş veya bozuksa boşuna istek atma, ne yapılacağını söyle.
+        AnahtariDogrula();
 
         // Gemini'nin beklediği JSON biçimi. "new { ... }": Adı olmayan (anonim) bir nesne. JSON'a aynen bu şekilde çevrilir:
         // { "system_instruction": { "parts": [ { "text": "..." } ] },
@@ -89,8 +110,7 @@ public class GeminiServisi : IYapayZekaServisi
     // Tekrar deneme ve yedek model mantığı SorAsync ile aynıdır.
     public async Task<string> SesiYaziyaCevirAsync(byte[] ses, string mimeType = "audio/wav", CancellationToken iptal = default)
     {
-        if (string.IsNullOrWhiteSpace(_apiAnahtari) || _apiAnahtari.StartsWith("BURAYA"))
-            throw new InvalidOperationException("Yapay zeka API anahtarı girilmemiş. appsettings.json dosyasına anahtarınızı yazın.");
+        AnahtariDogrula();
         if (ses is null || ses.Length == 0)
             throw new InvalidOperationException("Ses kaydı boş.");
 
@@ -127,7 +147,19 @@ public class GeminiServisi : IYapayZekaServisi
             // deneme 0 = ilk deneme, 1 ve 2 = tekrarlar.
             for (int deneme = 0; ; deneme++)
             {
-                var (kod, json) = await IstekGonderAsync(model, govde, iptal);
+                HttpStatusCode kod;
+                string json;
+                try
+                {
+                    (kod, json) = await IstekGonderAsync(model, govde, iptal);
+                }
+                catch (HttpRequestException) when (deneme < TekrarBeklemeleri.Length && !iptal.IsCancellationRequested)
+                {
+                    // Bağlantı kopması / sunucunun bağlantıyı kapatması gibi geçici ağ hataları: Biraz bekleyip tekrar dene.
+                    // Tekrarlar da başarısız olursa hata yukarı iletilir (asistan anlaşılır bir mesaja çevirir ve kaydeder).
+                    await _bekle(TekrarBeklemeleri[deneme], iptal);
+                    continue;
+                }
 
                 // 2xx: Başarılı, cevabı oku ve dön.
                 if ((int)kod is >= 200 and < 300)
@@ -139,7 +171,12 @@ public class GeminiServisi : IYapayZekaServisi
                 if (kod is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                     throw new InvalidOperationException(AnahtarGecersizMesaji);
                 if (kod == HttpStatusCode.BadRequest)
-                    throw new InvalidOperationException(HataliIstekMesaji);
+                {
+                    // Google geçersiz anahtar için 403 değil 400 döner ("API_KEY_INVALID"): Kullanıcıya doğru nedeni söyle.
+                    bool anahtarGecersiz = json.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)
+                                           || json.Contains("API key not valid", StringComparison.OrdinalIgnoreCase);
+                    throw new InvalidOperationException(anahtarGecersiz ? AnahtarGecersizMesaji : HataliIstekMesaji);
+                }
 
                 // Geçici hatalar (503 yoğun, 429 çok istek, 500 sunucu hatası): Biraz bekleyip aynı modeli tekrar dene.
                 bool geciciHata = kod is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests
