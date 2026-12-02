@@ -136,13 +136,25 @@ public partial class AnaForm : TemelForm
         }
     }
 
+    // Anahtarı verilen ekranı açar (ana sayfadaki kutulardan). Yetkisi olmayan ekran açılmaz.
+    private async Task EkranAcAsync(string ekran)
+    {
+        var oge = MenuTanimi.SelectMany(g => g.Ogeler).FirstOrDefault(o => o.Ekran == ekran);
+        if (oge is null) return;
+        if (oge.Yetki is Yetki y && !_oturum.YetkiVarMi(y)) return;
+        await EkranAcAsync(oge);
+    }
+
     private async Task AnaSayfaGosterAsync()
     {
         try
         {
             var sonuc = await Servis<RaporServisi>().AnaEkranOzetiAsync();
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
-            IcerikGoster(new AnaSayfaKontrol(sonuc.Veri!, _oturum.AdSoyad ?? ""));
+            var kontrol = new AnaSayfaKontrol(sonuc.Veri!, _oturum.AdSoyad ?? "", _oturum.YetkiVarMi(Yetki.CariGoruntule));
+            // Kutuya tıklanınca ilgili ekran açılır. BeginInvoke: Tıklama olayı bitsin, sonra ana sayfa kapatılsın.
+            kontrol.EkranIstendi += ekran => BeginInvoke(new Action(async () => await EkranAcAsync(ekran)));
+            IcerikGoster(kontrol);
         }
         catch (Exception ex)
         {
