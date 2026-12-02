@@ -1,28 +1,73 @@
-﻿using DevExpress.Data;
+﻿using System.Drawing.Drawing2D;
+using DevExpress.Data;
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 
 namespace BayiAI.UI.Altyapi;
 
-// Kodla kurulan ekranların ortak görsel parçaları: buton, etiket, değer kutusu, grup, tablo, sütun.
-// Hepsi aynı yazı tipini ve ölçüleri kullanır; böylece ekranlar birbirine benzer görünür.
+// Düğmenin görevine göre görünümü:
+//   Birincil: Ekranın asıl işi (Kaydet, Gönder, Yeni sipariş) → dolu mavi.
+//   Ikincil:  Yardımcı işler (Temizle, Kopyala, Excel'e aktar) → beyaz, çerçeveli.
+//   Tehlike:  Geri alınamayan/riskli işler (Sil, İptal et, Çıkış Yap) → kırmızı yazılı.
+public enum DugmeTuru { Ikincil, Birincil, Tehlike }
+
+// Kodla kurulan ekranların ortak görsel parçaları: buton, etiket, değer kutusu, kart, tablo, sütun, rozet.
+// Renk ve yazı ölçüleri Tema sınıfından gelir; böylece tüm ekranlar aynı tasarım dilini konuşur.
+// KIRPILMA KURALI: Düğme ve başlıklar sabit boyutlu değil, yazıya göre büyür (AutoSize + en küçük boyut).
 public static class Gorunum
 {
-    public static readonly Color SonukYazi = Color.FromArgb(110, 110, 110);
-    public static readonly Color Vurgu = Color.FromArgb(45, 95, 160);
-    public static readonly Color Kirmizi = Color.Firebrick;
-    public static readonly Color Yesil = Color.FromArgb(30, 120, 60);
+    // Eski adlar: Ekranlar bunları kullanmaya devam edebilsin diye Tema'ya yönlendirildi.
+    public static readonly Color SonukYazi = Tema.YardimciYazi;
+    public static readonly Color Vurgu = Tema.Vurgu;
+    public static readonly Color Kirmizi = Tema.Kirmizi;
+    public static readonly Color Yesil = Tema.Yesil;
 
-    public static Font Yazi(float boyut = 10F, FontStyle stil = FontStyle.Regular) => new("Segoe UI", boyut, stil);
+    // Yazı tipi. Kalın (Bold) istenirse "Segoe UI Semibold" kullanılır: daha yumuşak ve okunaklı.
+    public static Font Yazi(float boyut = 10F, FontStyle stil = FontStyle.Regular) =>
+        stil.HasFlag(FontStyle.Bold)
+            ? new Font(Tema.KalinYaziAilesi, boyut, stil & ~FontStyle.Bold)
+            : new Font(Tema.YaziAilesi, boyut, stil);
 
-    public static SimpleButton Buton(string metin, EventHandler tikla, int genislik = 130)
+    // Düğme. genislik: En küçük genişlik; yazı uzunsa düğme kendiliğinden genişler, asla kesilmez.
+    public static SimpleButton Buton(string metin, EventHandler tikla, int genislik = 130, DugmeTuru tur = DugmeTuru.Ikincil)
     {
-        var b = new SimpleButton { Text = metin, Size = new Size(genislik, 34), Margin = new Padding(0, 9, 8, 0) };
-        b.Appearance.Font = Yazi(10F);
+        var b = new SimpleButton
+        {
+            Text = metin,
+            AutoSize = true,
+            MinimumSize = new Size(genislik, Tema.DugmeMinYukseklik),
+            Size = new Size(genislik, Tema.DugmeMinYukseklik),
+            Padding = Tema.DugmeIcBosluk,
+            Margin = new Padding(0, 8, 8, 0),
+            Cursor = Cursors.Hand
+        };
+        b.Appearance.Font = tur == DugmeTuru.Birincil ? Tema.KalinYazi(10F) : Yazi(10F);
         b.Appearance.Options.UseFont = true;
+        DugmeRengi(b, tur);
         b.Click += tikla;
         return b;
+    }
+
+    // Var olan bir düğmenin türünü değiştirir (ör. Designer'da çizilmiş "Kaydet" düğmesini birincil yapmak için).
+    public static void DugmeRengi(SimpleButton b, DugmeTuru tur)
+    {
+        (Color zemin, Color yazi, Color uzerinde) = tur switch
+        {
+            DugmeTuru.Birincil => (Tema.Vurgu, Color.White, Tema.VurguKoyu),
+            DugmeTuru.Tehlike => (Color.White, Tema.Kirmizi, Tema.KirmiziAcik),
+            _ => (Color.White, Tema.GovdeYazi, Tema.Zemin)
+        };
+        b.Appearance.BackColor = zemin;
+        b.Appearance.ForeColor = yazi;
+        b.Appearance.Options.UseBackColor = true;
+        b.Appearance.Options.UseForeColor = true;
+        b.AppearanceHovered.BackColor = uzerinde;
+        b.AppearanceHovered.ForeColor = yazi;
+        b.AppearanceHovered.Options.UseBackColor = true;
+        b.AppearanceHovered.Options.UseForeColor = true;
     }
 
     public static LabelControl Etiket(string metin, float boyut = 10F, FontStyle stil = FontStyle.Regular, Color? renk = null)
@@ -30,31 +75,30 @@ public static class Gorunum
         var lbl = new LabelControl { Text = metin, AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Fill, AutoEllipsis = true };
         lbl.Appearance.Font = Yazi(boyut, stil);
         lbl.Appearance.Options.UseFont = true;
-        lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         lbl.Appearance.Options.UseTextOptions = true;
-        if (renk is Color r)
-        {
-            lbl.Appearance.ForeColor = r;
-            lbl.Appearance.Options.UseForeColor = true;
-        }
+        lbl.Appearance.ForeColor = renk ?? Tema.GovdeYazi;
+        lbl.Appearance.Options.UseForeColor = true;
         return lbl;
     }
 
-    // Ekranın sol üstündeki büyük başlık (genişliği yazıya göre).
+    // Ekranın sol üstündeki sayfa başlığı. Genişliği VE yüksekliği yazıya göre (Türkçe harflerin alt/üst uçları kesilmez).
     public static LabelControl Baslik(string metin)
     {
-        var lbl = Etiket(metin, 18F, FontStyle.Bold);
-        lbl.AutoSizeMode = LabelAutoSizeMode.Horizontal;
+        var lbl = Etiket(metin, Tema.SayfaBasligiBoyut, FontStyle.Bold, Tema.SayfaBasligiYazi);
+        lbl.AutoSizeMode = LabelAutoSizeMode.Default;
+        lbl.AutoEllipsis = false;
         lbl.Dock = DockStyle.None;
-        lbl.Margin = new Padding(6, 10, 24, 0);
+        lbl.Margin = new Padding(6, 10, 24, 6);
         return lbl;
     }
 
     // Filtre çubuğundaki küçük etiket ("Başlangıç", "Bitiş"...).
     public static LabelControl FiltreEtiketi(string metin)
     {
-        var lbl = Etiket(metin, 10F);
-        lbl.AutoSizeMode = LabelAutoSizeMode.Horizontal;
+        var lbl = Etiket(metin, 10F, FontStyle.Regular, Tema.YardimciYazi);
+        lbl.AutoSizeMode = LabelAutoSizeMode.Default;
+        lbl.AutoEllipsis = false;
         lbl.Dock = DockStyle.None;
         lbl.Margin = new Padding(0, 17, 6, 0);
         return lbl;
@@ -63,23 +107,28 @@ public static class Gorunum
     // Üst çubuktaki tarih kutusu.
     public static DateEdit TarihKutusu(DateTime deger)
     {
-        var d = new DateEdit { Width = 130, Margin = new Padding(0, 13, 12, 0), EditValue = deger };
+        var d = new DateEdit { Width = 140, Margin = new Padding(0, 12, 12, 0), EditValue = deger };
         d.Properties.Appearance.Font = Yazi(10F);
         d.Properties.Appearance.Options.UseFont = true;
         return d;
     }
 
-    // Başlık + büyük değer kutusu. deger: Sonradan doldurulacak etiket dışarı verilir.
-    public static Control Kutu(string baslik, out LabelControl deger)
+    // Özet (KPI) kartı: Üstte küçük başlık, altında büyük değer. deger: Sonradan doldurulacak etiket dışarı verilir.
+    // vurgu: Verilirse kartın solunda o renkte ince bir şerit olur (ör. Tema.Turuncu: uyarı/borç).
+    public static Control Kutu(string baslik, out LabelControl deger, Color? vurgu = null)
     {
-        var panel = new PanelControl { Dock = DockStyle.Fill, Margin = new Padding(6) };
-        var ic = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(12, 8, 12, 8), BackColor = Color.Transparent };
+        var panel = KartPaneli();
+        panel.Margin = new Padding(Tema.KartDisBosluk / 2 + 2);
+        // Zemin açıkça beyaz: "Transparent" bırakılınca DevExpress paneli altta gri görünüyordu.
+        var ic = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(14, 8, 12, 8), BackColor = Tema.Kart };
         ic.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         ic.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        deger = Etiket("-", 22F, FontStyle.Bold);
-        ic.Controls.Add(Etiket(baslik, 11.5F, FontStyle.Bold, SonukYazi), 0, 0);
+        deger = Etiket("-", 20F, FontStyle.Bold, Tema.SayfaBasligiYazi);
+        ic.Controls.Add(Etiket(baslik, 10F, FontStyle.Bold, Tema.YardimciYazi), 0, 0);
         ic.Controls.Add(deger, 0, 1);
         panel.Controls.Add(ic);
+        if (vurgu is Color renk)
+            panel.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 5, BackColor = renk });
         return panel;
     }
 
@@ -95,11 +144,29 @@ public static class Gorunum
         return t;
     }
 
+    // Beyaz, ince çerçeveli kart zemini.
+    public static PanelControl KartPaneli()
+    {
+        var panel = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.Simple };
+        panel.Appearance.BackColor = Tema.Kart;
+        panel.Appearance.BorderColor = Tema.Kenarlik;
+        panel.Appearance.Options.UseBackColor = true;
+        panel.Appearance.Options.UseBorderColor = true;
+        return panel;
+    }
+
+    // Başlıklı kart (ör. "Sipariş listesi", "Cevap"). Beyaz zemin, ince çerçeve, yarı kalın başlık.
     public static GroupControl Grup(string baslik, Control icerik)
     {
-        var grup = new GroupControl { Text = baslik, Dock = DockStyle.Fill, Margin = new Padding(6) };
-        grup.AppearanceCaption.Font = Yazi(11F, FontStyle.Bold);
+        var grup = new GroupControl { Text = baslik, Dock = DockStyle.Fill, Margin = new Padding(Tema.KartDisBosluk / 2 + 2), GroupStyle = GroupStyle.Card };
+        grup.AppearanceCaption.Font = Tema.KalinYazi(Tema.KartBasligiBoyut);
+        grup.AppearanceCaption.ForeColor = Tema.KartBasligiYazi;
         grup.AppearanceCaption.Options.UseFont = true;
+        grup.AppearanceCaption.Options.UseForeColor = true;
+        grup.Appearance.BackColor = Tema.Kart;
+        grup.Appearance.BorderColor = Tema.Kenarlik;
+        grup.Appearance.Options.UseBackColor = true;
+        grup.Appearance.Options.UseBorderColor = true;
         icerik.Dock = DockStyle.Fill;
         grup.Controls.Add(icerik);
         return grup;
@@ -112,31 +179,58 @@ public static class Gorunum
         var gv = new GridView(grid);
         grid.MainView = gv;
         grid.ViewCollection.Add(gv);
+        TabloStili(gv);
         gv.OptionsBehavior.Editable = false;
         gv.OptionsView.ShowGroupPanel = false;
         gv.OptionsView.ShowIndicator = false;
         gv.OptionsView.ColumnAutoWidth = true;
         gv.OptionsView.ShowFooter = altToplam;
         gv.OptionsFind.AlwaysVisible = aramaKutusu;
-        gv.OptionsSelection.EnableAppearanceFocusedCell = false;
-        gv.Appearance.Row.Font = Yazi(10F);
-        gv.Appearance.Row.Options.UseFont = true;
-        gv.Appearance.HeaderPanel.Font = Yazi(10F, FontStyle.Bold);
-        gv.Appearance.HeaderPanel.Options.UseFont = true;
-        gv.Appearance.FooterPanel.Font = Yazi(10F, FontStyle.Bold);
-        gv.Appearance.FooterPanel.Options.UseFont = true;
-        gv.RowHeight = 26;
         return (grid, gv);
     }
 
+    // Tablonun görünümü: ferah satırlar, açık başlık, çizgili satırlar, sadece yatay çizgiler, açık mavi seçim.
+    // Designer'la yapılmış tablolara da uygulanabilir (Bayi ve Ürün listeleri).
+    public static void TabloStili(GridView gv)
+    {
+        gv.OptionsSelection.EnableAppearanceFocusedCell = false;
+        gv.OptionsView.ShowVerticalLines = DefaultBoolean.False;
+        gv.OptionsView.EnableAppearanceEvenRow = true;
+        gv.RowHeight = Tema.TabloSatirYuksekligi;
+        gv.ColumnPanelRowHeight = 38;
+
+        Ayarla(gv.Appearance.Row, Yazi(10F), Tema.GovdeYazi);
+        Ayarla(gv.Appearance.HeaderPanel, Tema.KalinYazi(10F), Tema.YardimciYazi, Tema.TabloBaslik);
+        Ayarla(gv.Appearance.FooterPanel, Tema.KalinYazi(10F), Tema.KartBasligiYazi);
+        Ayarla(gv.Appearance.EvenRow, null, null, Tema.TabloCiftSatir);
+        Ayarla(gv.Appearance.FocusedRow, null, Tema.KartBasligiYazi, Tema.TabloSecili);
+        Ayarla(gv.Appearance.SelectedRow, null, Tema.KartBasligiYazi, Tema.TabloSecili);
+        Ayarla(gv.Appearance.HideSelectionRow, null, Tema.KartBasligiYazi, Tema.TabloSecili);
+    }
+
+    private static void Ayarla(AppearanceObject a, Font? yazi, Color? renk, Color? zemin = null)
+    {
+        if (yazi != null) { a.Font = yazi; a.Options.UseFont = true; }
+        if (renk is Color r) { a.ForeColor = r; a.Options.UseForeColor = true; }
+        if (zemin is Color z) { a.BackColor = z; a.Options.UseBackColor = true; }
+    }
+
     // Sütun ekler. bicim: "N2" (sayı) veya "dd.MM.yyyy" (tarih). toplam: Alt satırda bu sütunun toplamı.
+    // Sayı sütunları (tutar, miktar) sağa hizalanır: basamaklar alt alta gelir, okumak kolaylaşır.
     public static void Sutun(GridView gv, string alan, string baslik, string? bicim = null, bool tarihMi = false, bool toplam = false)
     {
         var s = gv.Columns.AddVisible(alan, baslik);
         if (bicim is not null)
         {
-            s.DisplayFormat.FormatType = tarihMi ? DevExpress.Utils.FormatType.DateTime : DevExpress.Utils.FormatType.Numeric;
+            s.DisplayFormat.FormatType = tarihMi ? FormatType.DateTime : FormatType.Numeric;
             s.DisplayFormat.FormatString = bicim;
+            if (!tarihMi)
+            {
+                s.AppearanceCell.TextOptions.HAlignment = HorzAlignment.Far;
+                s.AppearanceCell.Options.UseTextOptions = true;
+                s.AppearanceHeader.TextOptions.HAlignment = HorzAlignment.Far;
+                s.AppearanceHeader.Options.UseTextOptions = true;
+            }
         }
         if (toplam) s.Summary.Add(SummaryItemType.Sum, alan, "{0:" + (bicim ?? "N2") + "}");
     }
@@ -152,6 +246,73 @@ public static class Gorunum
                 e.Appearance.Options.UseForeColor = true;
             }
         };
+    }
+
+    // ---------- ROZETLER (renkli hap etiketler) ----------
+
+    // Sık kullanılan durum yazılarının renkleri. Bilinmeyen yazı gri rozetle gösterilir.
+    public static (Color Zemin, Color Yazi) DurumRengi(string? durum)
+    {
+        string d = (durum ?? "").Trim().ToLower(new System.Globalization.CultureInfo("tr-TR"));
+        if (d.Length == 0) return (Tema.GriAcik, Tema.GovdeYazi);
+        if (d.Contains("iptal") || d.Contains("tükendi") || d.Contains("vadesi geç") || d.Contains("riskli") || d.Contains("yüksek") || d.Contains("pasif"))
+            return (Tema.KirmiziAcik, Tema.Kirmizi);
+        if (d.Contains("bekle") || d.Contains("kritik") || d.Contains("orta") || d.Contains("kısmi"))
+            return (Tema.TuruncuAcik, Tema.Turuncu);
+        if (d.Contains("onay"))
+            return (Tema.MaviAcik, Tema.VurguKoyu);
+        if (d.Contains("sevk") || d.Contains("yolda"))
+            return (Tema.TurkuazAcik, Tema.Turkuaz);
+        if (d.Contains("teslim") || d.Contains("ödendi") || d.Contains("tamam") || d.Contains("yeterli") || d.Contains("aktif") || d.Contains("düşük"))
+            return (Tema.YesilAcik, Tema.Yesil);
+        return (Tema.GriAcik, Tema.GovdeYazi);
+    }
+
+    // Bir sütundaki değerleri yuvarlak köşeli renkli rozet olarak çizer. renk: Değere göre renk (varsayılan: DurumRengi).
+    public static void Rozet(GridView gv, string alan, Func<string?, (Color Zemin, Color Yazi)>? renk = null)
+    {
+        renk ??= DurumRengi;
+        gv.CustomDrawCell += (_, e) =>
+        {
+            if (e.Column.FieldName != alan) return;
+            string metin = e.DisplayText ?? "";
+            if (metin.Length == 0) return;
+
+            // Önce hücrenin normal zeminini çiz (seçili satır rengi vb. korunur).
+            e.Appearance.DrawBackground(e.Cache, e.Bounds);
+
+            var (zemin, yazi) = renk(metin);
+            using var font = Tema.KalinYazi(9F);
+            var olcu = e.Cache.CalcTextSize(metin, font);
+            int yatay = (int)(10 * e.Cache.Graphics.DpiX / 96F), dikey = (int)(3 * e.Cache.Graphics.DpiY / 96F);
+            int gen = (int)olcu.Width + yatay * 2, yuk = (int)olcu.Height + dikey * 2;
+            var kutu = new Rectangle(e.Bounds.X + 6, e.Bounds.Y + (e.Bounds.Height - yuk) / 2, Math.Min(gen, e.Bounds.Width - 8), yuk);
+
+            var g = e.Cache.Graphics;
+            var eski = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var yol = YuvarlakDikdortgen(kutu, yuk / 2))
+            using (var firca = new SolidBrush(zemin))
+                g.FillPath(firca, yol);
+            g.SmoothingMode = eski;
+
+            using var yaziFirca = new SolidBrush(yazi);
+            using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+            g.DrawString(metin, font, yaziFirca, kutu, bicim);
+            e.Handled = true;
+        };
+    }
+
+    private static GraphicsPath YuvarlakDikdortgen(Rectangle r, int yaricap)
+    {
+        int cap = Math.Max(1, Math.Min(yaricap * 2, Math.Min(r.Width, r.Height)));
+        var yol = new GraphicsPath();
+        yol.AddArc(r.X, r.Y, cap, cap, 180, 90);
+        yol.AddArc(r.Right - cap, r.Y, cap, cap, 270, 90);
+        yol.AddArc(r.Right - cap, r.Bottom - cap, cap, cap, 0, 90);
+        yol.AddArc(r.X, r.Bottom - cap, cap, cap, 90, 90);
+        yol.CloseFigure();
+        return yol;
     }
 
     // Tabloyu Excel'e aktarır. Kayıt penceresi açar; dosya açıksa anlaşılır hata verir.

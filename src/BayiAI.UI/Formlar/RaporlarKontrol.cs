@@ -112,6 +112,8 @@ public class RaporlarKontrol : TemelKontrol
         var dis = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 12), AutoScroll = true };
         dis.Controls.Add(tablo);    // Sıra: Önce alttaki, sonra üstteki (Dock = Top yığılır).
         dis.Controls.Add(baslik);
+        // Kutular ekran yüklendikten sonra kuruluyor: Ekran ölçeğine (%125, %150...) göre ayrıca büyütülmeli.
+        Olcekleme.SonradanEklenene(this, dis);
         _pnlKutular.Controls.Add(dis);
     }
 

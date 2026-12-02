@@ -63,10 +63,10 @@ public class YapayZekaKontrol : TemelKontrol
 
         // Düğme satırı: Yüksekliği içeriğe göre ayarlanır (AutoSize). Böylece ekran ölçeği %150-%200 olsa da yazılar kesilmez.
         var soruAlt = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
-        soruAlt.Controls.Add(Kayitli(OtomatikBoy(Buton("Sor  (Ctrl+Enter)", async (_, _) => await SoruSorAsync(), 160))));
-        _btnSesli = Kayitli(OtomatikBoy(Buton(SesliSorMetni, async (_, _) => await SesliSorTiklandiAsync(), 130)));
+        soruAlt.Controls.Add(Kayitli(Buton("Sor  (Ctrl+Enter)", async (_, _) => await SoruSorAsync(), 160)));
+        _btnSesli = Kayitli(Buton(SesliSorMetni, async (_, _) => await SesliSorTiklandiAsync(), 130));
         soruAlt.Controls.Add(_btnSesli);
-        soruAlt.Controls.Add(Kayitli(OtomatikBoy(Buton("Temizle", (_, _) => _txtSoru.Text = "", 90))));
+        soruAlt.Controls.Add(Kayitli(Buton("Temizle", (_, _) => _txtSoru.Text = "", 90)));
         _lblKarakter.Dock = DockStyle.None;
         _lblKarakter.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Default;
         _lblKarakter.Margin = new Padding(8, 18, 0, 0);
@@ -75,6 +75,7 @@ public class YapayZekaKontrol : TemelKontrol
         Disposed += (_, _) => _kaydedici.Dispose();
 
         var soruTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
+        soruTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
         soruTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         soruTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         soruTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -92,10 +93,11 @@ public class YapayZekaKontrol : TemelKontrol
         _lkpBayi.Margin = new Padding(0, 6, 0, 6);
 
         var bayiButonlari = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
-        bayiButonlari.Controls.Add(Kayitli(OtomatikBoy(Buton("Risk yorumu", async (_, _) => await BayiAnaliziAsync(risk: true), 130))));
-        bayiButonlari.Controls.Add(Kayitli(OtomatikBoy(Buton("Sipariş tahmini", async (_, _) => await BayiAnaliziAsync(risk: false), 140))));
+        bayiButonlari.Controls.Add(Kayitli(Buton("Risk yorumu", async (_, _) => await BayiAnaliziAsync(risk: true), 130)));
+        bayiButonlari.Controls.Add(Kayitli(Buton("Sipariş tahmini", async (_, _) => await BayiAnaliziAsync(risk: false), 140)));
 
         var bayiTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
+        bayiTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
         bayiTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         bayiTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         bayiTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -106,6 +108,7 @@ public class YapayZekaKontrol : TemelKontrol
                                       9.5F, FontStyle.Regular, SonukYazi), 0, 2);
 
         var sol = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        sol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
         sol.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
         sol.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
         sol.Controls.Add(Grup("Asistana soru sorun", soruTablo), 0, 0);
@@ -122,7 +125,7 @@ public class YapayZekaKontrol : TemelKontrol
         _lblDurum.Dock = DockStyle.Top;
         _lblDurum.Padding = new Padding(4, 4, 0, 8);
         var cevapAlt = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
-        cevapAlt.Controls.Add(OtomatikBoy(Buton("Kopyala", (_, _) => { if (_txtCevap.Text.Length > 0) Clipboard.SetText(_txtCevap.Text); }, 100)));
+        cevapAlt.Controls.Add(Buton("Kopyala", (_, _) => { if (_txtCevap.Text.Length > 0) Clipboard.SetText(_txtCevap.Text); }, 100));
         var cevapPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
         cevapPanel.Controls.Add(_txtCevap);
         cevapPanel.Controls.Add(cevapAlt);
@@ -134,7 +137,7 @@ public class YapayZekaKontrol : TemelKontrol
         govde.Controls.Add(sol, 0, 0);
         govde.Controls.Add(Grup("Cevap", cevapPanel), 1, 0);
 
-        var ust = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty, AutoSize = true };
+        var ust = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
         var baslik = Baslik("Yapay Zeka Asistanı");
         baslik.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Default;   // Yükseklik de yazıya göre (kesilmesin)
         ust.Controls.Add(baslik);
@@ -146,6 +149,7 @@ public class YapayZekaKontrol : TemelKontrol
         ust.Controls.Add(uyari);
 
         var yerlesim = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(18, 10, 18, 12) };
+        yerlesim.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));   // Tek sütun: genişliği panele eşit (içeriğe göre taşmasın)
         yerlesim.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         yerlesim.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         yerlesim.Controls.Add(ust, 0, 0);
@@ -159,16 +163,6 @@ public class YapayZekaKontrol : TemelKontrol
     private SimpleButton Kayitli(SimpleButton b)
     {
         _butonlar.Add(b);
-        return b;
-    }
-
-    // Düğme boyutu yazıya göre hesaplansın; verilen genişlik/yükseklik en küçük boyut olarak kalsın.
-    // Yüksek ekran ölçeğinde (ör. %175) sabit boyutlu düğmelerde yazı kesiliyordu.
-    private static SimpleButton OtomatikBoy(SimpleButton b)
-    {
-        b.MinimumSize = b.Size;
-        b.AutoSize = true;
-        b.Padding = new Padding(8, 4, 8, 4);
         return b;
     }
 

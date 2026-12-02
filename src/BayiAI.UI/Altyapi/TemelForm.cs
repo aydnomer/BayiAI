@@ -10,6 +10,20 @@ public class TemelForm : XtraForm
 {
     private IServiceScope? _kapsam;
 
+    // EKRAN ÖLÇEĞİ (DPI): Kodla kurulan pencerelerde ölçüler %100 ekrana göre yazılır.
+    // Pencere açılırken bunları gerçek ekran ölçeğine (%125, %150...) göre büyütüyoruz; yazılar kutulara sığar.
+    // Designer'la yapılan pencereler Windows tarafından zaten ölçekleniyor, onlara dokunulmaz.
+    protected override void OnLoad(EventArgs e)
+    {
+        if (Olcekleme.KodlaKurulanaUygula(this))
+        {
+            // Büyüyen pencereyi tekrar ortala.
+            if (StartPosition == FormStartPosition.CenterParent && Owner != null) CenterToParent();
+            else if (StartPosition is FormStartPosition.CenterScreen or FormStartPosition.CenterParent) CenterToScreen();
+        }
+        base.OnLoad(e);
+    }
+
     // Kullanımı: var giris = Servis<GirisServisi>();
     // Kapsam ilk istekte açılır (lazy). Visual Studio tasarım ekranında servis istenmediği için tasarımcı sorunsuz açılır.
     protected T Servis<T>() where T : notnull

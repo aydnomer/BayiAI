@@ -18,6 +18,9 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
+        // Tasarım sistemi: renkler, yazı tipi, DevExpress teması (Altyapi/Tema.cs). Hiçbir pencere açılmadan önce.
+        Tema.Uygula();
+
         // Para ve tarihler Türkçe biçimde görünsün: 1.250,50 ve 01.12.2026
         var tr = new CultureInfo("tr-TR");
         CultureInfo.DefaultThreadCurrentCulture = tr;

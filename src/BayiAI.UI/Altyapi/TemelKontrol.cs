@@ -10,6 +10,23 @@ public class TemelKontrol : XtraUserControl
 {
     private IServiceScope? _kapsam;
 
+    // EKRAN ÖLÇEĞİ (DPI): Kodla kurulan ekranlarda ölçüleri %100 ekrana göre yazıyoruz (ör. buton 34 piksel).
+    // Bu ekranlar ana pencereye SONRADAN (menüye tıklanınca) eklendiği için Windows'un otomatik ölçeklemesi
+    // onlara uygulanmıyordu: %150-%200 ölçekte yazılar büyüyor, kutular büyümüyor, yazılar kesiliyordu.
+    // Çözüm: Ekran yüklenirken bir kez tüm ölçüleri (boyut, boşluk, tablo satırları) gerçek ölçeğe göre büyütüyoruz.
+    // Tüm ekranların zemini: Göz yormayan buz grisi. Beyaz kartlar bu zeminde öne çıkar.
+    public TemelKontrol()
+    {
+        Appearance.BackColor = Tema.Zemin;
+        Appearance.Options.UseBackColor = true;
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        Olcekleme.KodlaKurulanaUygula(this);
+        base.OnLoad(e);
+    }
+
     // Giriş yapan kullanıcı. Program boyunca tek (Singleton), doğrudan ana depodan alınır.
     protected OturumBilgisi Oturum => Program.Servisler.GetRequiredService<OturumBilgisi>();
 
