@@ -78,6 +78,47 @@ public class GeminiServisi : IYapayZekaServisi
             contents = new[] { new { role = "user", parts = new[] { new { text = kullaniciMesaji } } } }
         };
 
+        return await DayanikliGonderAsync(govde, iptal);
+    }
+
+    // Ses kaydını yazıya çevirmek için verilen talimat.
+    public const string SesTalimati = "Bu ses kaydını Türkçe olarak aynen yazıya dök, sadece metni döndür.";
+
+    // Sesi yazıya çevirir. Ses, JSON'un içine base64 metni olarak gömülür ("inline_data").
+    // Base64: İkili (byte) veriyi sadece harf/rakamlardan oluşan metne çevirme yöntemi. JSON ikili veri taşıyamaz.
+    // Tekrar deneme ve yedek model mantığı SorAsync ile aynıdır.
+    public async Task<string> SesiYaziyaCevirAsync(byte[] ses, string mimeType = "audio/wav", CancellationToken iptal = default)
+    {
+        if (string.IsNullOrWhiteSpace(_apiAnahtari) || _apiAnahtari.StartsWith("BURAYA"))
+            throw new InvalidOperationException("Yapay zeka API anahtarı girilmemiş. appsettings.json dosyasına anahtarınızı yazın.");
+        if (ses is null || ses.Length == 0)
+            throw new InvalidOperationException("Ses kaydı boş.");
+
+        // { "contents": [ { "role": "user", "parts": [ { "text": "..." },
+        //                                             { "inline_data": { "mime_type": "audio/wav", "data": "<base64>" } } ] } ] }
+        // İki farklı şekilli parça aynı dizide olduğu için "object" dizisi kullanıyoruz.
+        var govde = new
+        {
+            contents = new[]
+            {
+                new
+                {
+                    role = "user",
+                    parts = new object[]
+                    {
+                        new { text = SesTalimati },
+                        new { inline_data = new { mime_type = mimeType, data = Convert.ToBase64String(ses) } }
+                    }
+                }
+            }
+        };
+
+        return await DayanikliGonderAsync(govde, iptal);
+    }
+
+    // Asıl gönderme işi: Modelleri sırayla dener, geçici hatalarda bekleyip tekrar dener.
+    private async Task<string> DayanikliGonderAsync(object govde, CancellationToken iptal)
+    {
         // Son alınan hata kodu: hepsi başarısız olursa kullanıcıya hangi mesajı göstereceğimizi belirler.
         HttpStatusCode sonHata = HttpStatusCode.ServiceUnavailable;
 

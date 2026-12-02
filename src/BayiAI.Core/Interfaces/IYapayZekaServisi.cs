@@ -8,4 +8,9 @@ namespace BayiAI.Core.Interfaces;
 public interface IYapayZekaServisi
 {
     Task<string> SorAsync(string sistemTalimati, string kullaniciMesaji, CancellationToken iptal = default);
+
+    /// <summary>
+    /// Ses kaydını (ör. mikrofondan alınan WAV) Türkçe yazıya çevirir ve sadece metni döndürür.
+    /// </summary>
+    Task<string> SesiYaziyaCevirAsync(byte[] ses, string mimeType = "audio/wav", CancellationToken iptal = default);
 }

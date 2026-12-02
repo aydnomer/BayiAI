@@ -25,6 +25,19 @@ public class SahteYapayZeka : IYapayZekaServisi
         if (FirlatilacakHata != null) throw FirlatilacakHata;
         return Task.FromResult(Cevap);
     }
+
+    // Sesi yazıya çevirme: Gelen sesi kaydeder, hazır metni döner.
+    public string SesMetni { get; set; } = "Bu ay en çok hangi ürün sattı?";
+    public byte[]? SonSes { get; private set; }
+    public int SesSayisi { get; private set; }
+
+    public Task<string> SesiYaziyaCevirAsync(byte[] ses, string mimeType = "audio/wav", CancellationToken iptal = default)
+    {
+        SesSayisi++;
+        SonSes = ses;
+        if (FirlatilacakHata != null) throw FirlatilacakHata;
+        return Task.FromResult(SesMetni);
+    }
 }
 
 // YapayZekaAsistani testleri. Gerçek Gemini yerine sahte yapay zeka kullanılır: Testler internetsiz ve ücretsiz çalışır.
@@ -314,5 +327,94 @@ public class YapayZekaAsistaniTestleri
     public void MarkdownTemizle_BeklenenSonucuVerir(string girdi, string beklenen)
     {
         Assert.Equal(beklenen, YapayZekaMetni.MarkdownTemizle(girdi));
+    }
+
+    // ---------- SESLİ SORU ----------
+
+    // 44 baytlık WAV başlığı + verilen kadar ses baytı.
+    private static byte[] SahteWav(int sesBayti = 32000) => new byte[44 + sesBayti];
+
+    [Fact]
+    public async Task SesiYaziyaCevir_MetinDoner_YapayZekayaSesGider()
+    {
+        _ai.SesMetni = "  **Bu ay** en çok hangi ürün sattı?  ";
+        var wav = SahteWav();
+
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(wav, TimeSpan.FromSeconds(3));
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal("Bu ay en çok hangi ürün sattı?", sonuc.Veri);
+        Assert.Same(wav, _ai.SonSes);
+        Assert.Equal(0, _ai.SoruSayisi);              // Otomatik soru SORULMAZ
+        Assert.Empty(_aiIslemleri.Kayitlar);          // Yazıya çevirme kaydedilmez
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_BosSes_YapayZekayaGitmez()
+    {
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(new byte[44], TimeSpan.FromSeconds(3));
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("boş", sonuc.Mesaj);
+        Assert.Equal(0, _ai.SesSayisi);
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_YetkisizKullanici_Reddedilir()
+    {
+        GirisYap(KullaniciRolu.Depo);
+
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(SahteWav(), TimeSpan.FromSeconds(3));
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(0, _ai.SesSayisi);
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_YapayZekaHatasi_AnlasilirMesajDoner()
+    {
+        _ai.FirlatilacakHata = new InvalidOperationException("Yapay zeka şu an çok yoğun. Lütfen biraz sonra tekrar deneyin.");
+
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(SahteWav(), TimeSpan.FromSeconds(3));
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("çok yoğun", sonuc.Mesaj);
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_BosMetinGelirse_HataVerir()
+    {
+        _ai.SesMetni = "   ";
+
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(SahteWav(), TimeSpan.FromSeconds(3));
+
+        Assert.False(sonuc.Basarili);
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_UzunMetin_SoruSinirinaKesilir()
+    {
+        _ai.SesMetni = new string('a', YapayZekaAsistani.MaksSoruUzunlugu + 50);
+
+        var sonuc = await _asistan.SesiYaziyaCevirAsync(SahteWav(), TimeSpan.FromSeconds(3));
+
+        Assert.Equal(YapayZekaAsistani.MaksSoruUzunlugu, sonuc.Veri!.Length);
+    }
+
+    [Fact]
+    public void SesKurallari_GecerliKayit_HataYok()
+    {
+        Assert.Null(SesKurallari.Dogrula(SahteWav(), TimeSpan.FromSeconds(5)));
+        Assert.Null(SesKurallari.Dogrula(SahteWav(), TimeSpan.FromSeconds(30)));   // Tam sınır
+    }
+
+    [Fact]
+    public void SesKurallari_HataliKayitlar_Reddedilir()
+    {
+        Assert.NotNull(SesKurallari.Dogrula(null, TimeSpan.FromSeconds(5)));                       // Kayıt yok
+        Assert.NotNull(SesKurallari.Dogrula(new byte[44], TimeSpan.FromSeconds(5)));               // Sadece başlık
+        Assert.NotNull(SesKurallari.Dogrula(SahteWav(), TimeSpan.FromMilliseconds(200)));          // Çok kısa
+        Assert.Contains("30 saniye", SesKurallari.Dogrula(SahteWav(), TimeSpan.FromSeconds(45)));  // Çok uzun
+        Assert.Contains("çok büyük", SesKurallari.Dogrula(SahteWav(SesKurallari.MaksBoyutBayt), TimeSpan.FromSeconds(10)));
     }
 }

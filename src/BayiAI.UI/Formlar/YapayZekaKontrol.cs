@@ -28,6 +28,12 @@ public class YapayZekaKontrol : TemelKontrol
     private readonly LabelControl _lblKarakter;
     private readonly List<SimpleButton> _butonlar = new();
 
+    // Sesli soru: Mikrofon kaydı ve düğmesi.
+    private const string SesliSorMetni = "🎤 Sesli sor";
+    private const string DurdurMetni = "⏹ Durdur";
+    private readonly MikrofonKaydedici _kaydedici = new();
+    private readonly SimpleButton _btnSesli;
+
     public YapayZekaKontrol()
     {
         // --- Serbest soru
@@ -45,7 +51,7 @@ public class YapayZekaKontrol : TemelKontrol
             if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SoruSorAsync(); }
         };
 
-        var ornekler = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty };
+        var ornekler = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
         foreach (var ornek in OrnekSorular)
         {
             var b = new HyperlinkLabelControl { Text = ornek, Margin = new Padding(0, 4, 18, 4), AutoSize = true };
@@ -55,16 +61,23 @@ public class YapayZekaKontrol : TemelKontrol
             ornekler.Controls.Add(b);
         }
 
-        var soruAlt = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        soruAlt.Controls.Add(Kayitli(Buton("Sor  (Ctrl+Enter)", async (_, _) => await SoruSorAsync(), 160)));
-        soruAlt.Controls.Add(Kayitli(Buton("Temizle", (_, _) => _txtSoru.Text = "", 90)));
-        _lblKarakter.Margin = new Padding(8, 16, 0, 0);
+        // Düğme satırı: Yüksekliği içeriğe göre ayarlanır (AutoSize). Böylece ekran ölçeği %150-%200 olsa da yazılar kesilmez.
+        var soruAlt = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
+        soruAlt.Controls.Add(Kayitli(OtomatikBoy(Buton("Sor  (Ctrl+Enter)", async (_, _) => await SoruSorAsync(), 160))));
+        _btnSesli = Kayitli(OtomatikBoy(Buton(SesliSorMetni, async (_, _) => await SesliSorTiklandiAsync(), 130)));
+        soruAlt.Controls.Add(_btnSesli);
+        soruAlt.Controls.Add(Kayitli(OtomatikBoy(Buton("Temizle", (_, _) => _txtSoru.Text = "", 90))));
+        _lblKarakter.Dock = DockStyle.None;
+        _lblKarakter.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Default;
+        _lblKarakter.Margin = new Padding(8, 18, 0, 0);
         soruAlt.Controls.Add(_lblKarakter);
+        _kaydedici.KayitBitti += (wav, sure, hata) => _ = KayitBittiAsync(wav, sure, hata);
+        Disposed += (_, _) => _kaydedici.Dispose();
 
         var soruTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
         soruTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        soruTablo.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
-        soruTablo.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        soruTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        soruTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         soruTablo.Controls.Add(_txtSoru, 0, 0);
         soruTablo.Controls.Add(ornekler, 0, 1);
         soruTablo.Controls.Add(soruAlt, 0, 2);
@@ -78,13 +91,13 @@ public class YapayZekaKontrol : TemelKontrol
         _lkpBayi.Dock = DockStyle.Fill;
         _lkpBayi.Margin = new Padding(0, 6, 0, 6);
 
-        var bayiButonlari = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        bayiButonlari.Controls.Add(Kayitli(Buton("Risk yorumu", async (_, _) => await BayiAnaliziAsync(risk: true), 130)));
-        bayiButonlari.Controls.Add(Kayitli(Buton("Sipariş tahmini", async (_, _) => await BayiAnaliziAsync(risk: false), 140)));
+        var bayiButonlari = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = Padding.Empty, AutoSize = true };
+        bayiButonlari.Controls.Add(Kayitli(OtomatikBoy(Buton("Risk yorumu", async (_, _) => await BayiAnaliziAsync(risk: true), 130))));
+        bayiButonlari.Controls.Add(Kayitli(OtomatikBoy(Buton("Sipariş tahmini", async (_, _) => await BayiAnaliziAsync(risk: false), 140))));
 
         var bayiTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
-        bayiTablo.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        bayiTablo.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        bayiTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        bayiTablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         bayiTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         bayiTablo.Controls.Add(_lkpBayi, 0, 0);
         bayiTablo.Controls.Add(bayiButonlari, 0, 1);
@@ -108,8 +121,8 @@ public class YapayZekaKontrol : TemelKontrol
         _lblDurum = Etiket("Bir soru sorun veya bayi seçip analiz isteyin.", 10F, FontStyle.Italic, SonukYazi);
         _lblDurum.Dock = DockStyle.Top;
         _lblDurum.Padding = new Padding(4, 4, 0, 8);
-        var cevapAlt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
-        cevapAlt.Controls.Add(Buton("Kopyala", (_, _) => { if (_txtCevap.Text.Length > 0) Clipboard.SetText(_txtCevap.Text); }, 100));
+        var cevapAlt = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
+        cevapAlt.Controls.Add(OtomatikBoy(Buton("Kopyala", (_, _) => { if (_txtCevap.Text.Length > 0) Clipboard.SetText(_txtCevap.Text); }, 100)));
         var cevapPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
         cevapPanel.Controls.Add(_txtCevap);
         cevapPanel.Controls.Add(cevapAlt);
@@ -121,15 +134,19 @@ public class YapayZekaKontrol : TemelKontrol
         govde.Controls.Add(sol, 0, 0);
         govde.Controls.Add(Grup("Cevap", cevapPanel), 1, 0);
 
-        var ust = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        ust.Controls.Add(Baslik("Yapay Zeka Asistanı"));
+        var ust = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty, AutoSize = true };
+        var baslik = Baslik("Yapay Zeka Asistanı");
+        baslik.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Default;   // Yükseklik de yazıya göre (kesilmesin)
+        ust.Controls.Add(baslik);
         var uyari = Etiket("Cevaplar yapay zekâ tarafından üretilir; önemli kararlardan önce raporlardan kontrol edin.",
                            9.5F, FontStyle.Regular, SonukYazi);
-        uyari.Margin = new Padding(8, 18, 0, 0);
+        uyari.Dock = DockStyle.None;
+        uyari.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.Default;   // Tam metin görünsün ("Cevaplar ya..." diye kesilmesin)
+        uyari.Margin = new Padding(8, 22, 0, 0);
         ust.Controls.Add(uyari);
 
         var yerlesim = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(18, 10, 18, 12) };
-        yerlesim.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        yerlesim.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         yerlesim.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         yerlesim.Controls.Add(ust, 0, 0);
         yerlesim.Controls.Add(govde, 0, 1);
@@ -143,6 +160,72 @@ public class YapayZekaKontrol : TemelKontrol
     {
         _butonlar.Add(b);
         return b;
+    }
+
+    // Düğme boyutu yazıya göre hesaplansın; verilen genişlik/yükseklik en küçük boyut olarak kalsın.
+    // Yüksek ekran ölçeğinde (ör. %175) sabit boyutlu düğmelerde yazı kesiliyordu.
+    private static SimpleButton OtomatikBoy(SimpleButton b)
+    {
+        b.MinimumSize = b.Size;
+        b.AutoSize = true;
+        b.Padding = new Padding(8, 4, 8, 4);
+        return b;
+    }
+
+    // ---------- SESLİ SORU ----------
+    // 1. basış: Kayıt başlar, düğme "Durdur" olur. 2. basış (veya 30 sn dolunca): Kayıt durur,
+    // ses yapay zekayla yazıya çevrilir ve soru kutusuna yazılır. Kullanıcı kontrol edip "Sor"a kendisi basar.
+    private Task SesliSorTiklandiAsync()
+    {
+        if (_kaydedici.KaydediyorMu)
+        {
+            _btnSesli.Enabled = false;   // Sonuç gelene kadar tekrar basılmasın
+            _lblDurum.Text = "Kayıt durduruluyor...";
+            _kaydedici.Durdur();
+            return Task.CompletedTask;
+        }
+
+        string? hata = _kaydedici.Baslat();
+        if (hata != null) { Hata(hata); return Task.CompletedTask; }
+
+        // Kayıt sırasında diğer düğmeler kapalı, sadece "Durdur" açık.
+        foreach (var b in _butonlar) b.Enabled = b == _btnSesli;
+        _btnSesli.Text = DurdurMetni;
+        _lblDurum.Text = $"Dinleniyor... Sorunuzu söyleyin, bitince \"Durdur\"a basın (en fazla {SesKurallari.MaksSure.TotalSeconds:0} sn).";
+        return Task.CompletedTask;
+    }
+
+    // Kayıt bitince (elle veya 30 sn dolunca) çağrılır.
+    private async Task KayitBittiAsync(byte[] wav, TimeSpan sure, string? kayitHatasi)
+    {
+        if (IsDisposed) return;
+        _btnSesli.Text = SesliSorMetni;
+        try
+        {
+            if (kayitHatasi != null) { _lblDurum.Text = "Ses kaydı alınamadı."; Hata(kayitHatasi); return; }
+
+            foreach (var b in _butonlar) b.Enabled = false;
+            _lblDurum.Text = $"Ses yazıya çevriliyor ({sure.TotalSeconds:N0} sn kayıt)...";
+            KapsamiYenile();
+            var sonuc = await Servis<YapayZekaAsistani>().SesiYaziyaCevirAsync(wav, sure);
+            if (IsDisposed) return;
+            if (!sonuc.Basarili) { _lblDurum.Text = "Ses yazıya çevrilemedi."; Hata(sonuc.Mesaj); return; }
+
+            // Otomatik gönderme yok: Metni kutuya yaz, kullanıcı kontrol edip "Sor"a bassın.
+            string metin = sonuc.Veri ?? "";
+            _txtSoru.Text = metin;
+            _txtSoru.Focus();
+            _txtSoru.SelectionStart = metin.Length;
+            _lblDurum.Text = "Sesiniz yazıya çevrildi. Kontrol edip \"Sor\"a basın.";
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) { _lblDurum.Text = "Ses yazıya çevrilemedi."; Hata("Sesli soru çalışmadı:\n" + ex.GetBaseException().Message); }
+        }
+        finally
+        {
+            if (!IsDisposed) foreach (var b in _butonlar) b.Enabled = true;
+        }
     }
 
     private async Task BayileriYukleAsync()
@@ -168,6 +251,7 @@ public class YapayZekaKontrol : TemelKontrol
 
     private async Task SoruSorAsync()
     {
+        if (_kaydedici.KaydediyorMu) return;   // Ses kaydı sürerken (Ctrl+Enter ile) soru gönderilmesin
         string soru = _txtSoru.Text.Trim();
         if (soru.Length == 0) { Hata("Lütfen bir soru yazın."); return; }
         await CalistirAsync($"Soru: {soru}", () => Servis<YapayZekaAsistani>().SoruSorAsync(soru));

@@ -244,6 +244,55 @@ public class GeminiServisiTestleri
         Assert.Equal([Ana, Yedek1, Yedek2], gonderici.IstenenModeller);
     }
 
+    // ---------- Sesi yazıya çevirme ----------
+
+    [Fact]
+    public async Task SesiYaziyaCevir_GovdedeInlineDataVeWavVar_CevapMetneCevrilir()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.OK,
+            """{"candidates":[{"content":{"parts":[{"text":"  Bu ay en çok hangi ürün sattı?  "}]}}]}""");
+        var gemini = new GeminiServisi(new HttpClient(gonderici), "test-anahtar", "gemini-3.8-flash");
+        byte[] ses = [1, 2, 3, 4, 5];
+
+        string metin = await gemini.SesiYaziyaCevirAsync(ses);
+
+        Assert.Equal("Bu ay en çok hangi ürün sattı?", metin);
+        Assert.EndsWith("/models/gemini-3.8-flash:generateContent", gonderici.SonIstek!.RequestUri!.AbsolutePath);
+        Assert.Equal("test-anahtar", gonderici.SonIstek.Headers.GetValues("x-goog-api-key").Single());
+
+        // Gövde: talimat + inline_data (mime_type audio/wav, data = base64)
+        using var json = System.Text.Json.JsonDocument.Parse(gonderici.SonGovde!);
+        var parcalar = json.RootElement.GetProperty("contents")[0].GetProperty("parts");
+        Assert.Equal(GeminiServisi.SesTalimati, parcalar[0].GetProperty("text").GetString());
+        var inline = parcalar[1].GetProperty("inline_data");
+        Assert.Equal("audio/wav", inline.GetProperty("mime_type").GetString());
+        Assert.Equal(Convert.ToBase64String(ses), inline.GetProperty("data").GetString());
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_IlkModelYogun_YedekModelKullanilir()
+    {
+        var gonderici = new SiraliSahteGonderici()
+            .Ekle(Ana, HttpStatusCode.ServiceUnavailable)
+            .Ekle(Yedek1, HttpStatusCode.OK, BasariliCevap);
+
+        string metin = await Olustur(gonderici).SesiYaziyaCevirAsync([1, 2, 3]);
+
+        Assert.Equal("Merhaba, ben Gemini.", metin);
+        Assert.Equal([Ana, Ana, Ana, Yedek1], gonderici.IstenenModeller);
+    }
+
+    [Fact]
+    public async Task SesiYaziyaCevir_BosSes_IstekAtilmaz()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.OK, BasariliCevap);
+        var gemini = new GeminiServisi(new HttpClient(gonderici), "test-anahtar");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => gemini.SesiYaziyaCevirAsync([]));
+
+        Assert.Equal(0, gonderici.IstekSayisi);
+    }
+
     [Fact]
     public void ModelListesi_AnaModelIlkte_TekrarlarCikarilir()
     {

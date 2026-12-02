@@ -202,6 +202,42 @@ public class YapayZekaAsistani : ServisBase
         return await SorVeKaydetAsync(AiIslemTipi.DogalDilSorgu, talimat, sb.ToString());
     }
 
+    // ---------- 4) SESLİ SORU: SESİ YAZIYA ÇEVİR ----------
+    // Mikrofondan alınan kayıt yazıya çevrilir. Metin soru kutusuna yazılır, OTOMATİK GÖNDERİLMEZ:
+    // Kullanıcı yanlış anlaşılan kelimeleri görüp düzeltebilsin.
+    // Not: Bu adım AiIslem tablosuna yazılmaz; asıl soru "Sor" ile gönderildiğinde zaten kaydedilir.
+    public async Task<IslemSonucu<string>> SesiYaziyaCevirAsync(byte[]? ses, TimeSpan sure, CancellationToken iptal = default)
+    {
+        if (YetkiHatasi(Yetki.YapayZeka) is string yetkiHatasi) return IslemSonucu<string>.Hata(yetkiHatasi);
+        if (SesKurallari.Dogrula(ses, sure) is string kuralHatasi) return IslemSonucu<string>.Hata(kuralHatasi);
+
+        string metin;
+        try
+        {
+            metin = await _ai.SesiYaziyaCevirAsync(ses!, "audio/wav", iptal);
+        }
+        catch (HttpRequestException)
+        {
+            return IslemSonucu<string>.Hata("Yapay zekaya bağlanılamadı. İnternet bağlantınızı kontrol edin.");
+        }
+        catch (TaskCanceledException)
+        {
+            return IslemSonucu<string>.Hata("Yapay zeka zamanında cevap vermedi. Biraz sonra tekrar deneyin.");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return IslemSonucu<string>.Hata(ex.Message);
+        }
+
+        metin = YapayZekaMetni.MarkdownTemizle(metin);
+        if (metin.Length == 0)
+            return IslemSonucu<string>.Hata("Kayıtta anlaşılır bir konuşma bulunamadı. Tekrar deneyin.");
+        // Soru kutusunun sınırını aşmasın.
+        if (metin.Length > MaksSoruUzunlugu) metin = metin[..MaksSoruUzunlugu];
+
+        return IslemSonucu<string>.Basari(metin);
+    }
+
     // Stok listesinde en fazla kaç ürün gönderilsin? Daha fazlaysa: en çok stoklu 40 + en az stoklu 10.
     // Metin çok uzarsa hem yavaşlar hem pahalılaşır.
     public const int MaksStokSatiri = 50;
