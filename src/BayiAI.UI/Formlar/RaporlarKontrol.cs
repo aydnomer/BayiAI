@@ -34,6 +34,7 @@ public class RaporlarKontrol : TemelKontrol
         new("KritikStok", "Kritik stok", "Stoğu kritik seviyede veya altında olan ürünler.", Filtre.Yok, Yetki.UrunGoruntule),
         new("StokDeger", "Stok değer raporu", "Aktif ürünlerin stok miktarı ve liste fiyatıyla değeri.", Filtre.Yok, Yetki.UrunGoruntule),
         new("KasaBanka", "Kasa ve banka bakiyeleri", "Her kasa ve banka hesabının giriş, çıkış ve bakiyesi.", Filtre.Yok, Yetki.Tahsilat),
+        new("GelirGider", "Gelir-gider raporu", "Seçilen tarihlerde tahsilatlar (gelir), masraflar (gider) ve net sonuç.", Filtre.TarihAraligi, Yetki.Tahsilat),
     };
 
     private readonly Panel _pnlKutular = new() { Dock = DockStyle.Fill };
@@ -183,6 +184,7 @@ public class RaporlarKontrol : TemelKontrol
                 case "KritikStok": await StokAsync(sadeceKritik: true); break;
                 case "StokDeger": await StokAsync(sadeceKritik: false); break;
                 case "KasaBanka": await KasaBankaAsync(); break;
+                case "GelirGider": await GelirGiderAsync(); break;
             }
         }
         catch (Exception ex)
@@ -295,6 +297,33 @@ public class RaporlarKontrol : TemelKontrol
         Sutun(gv, nameof(KasaBakiyeSatiri.Giris), "Giriş (TL)", "N2", toplam: true);
         Sutun(gv, nameof(KasaBakiyeSatiri.Cikis), "Çıkış (TL)", "N2", toplam: true);
         Sutun(gv, nameof(KasaBakiyeSatiri.Bakiye), "Bakiye (TL)", "N2", toplam: true);
+    }
+
+    // Gelir (tahsilat) ve gider (masraf) kalemleri. Alt satırdaki toplam = net sonuç.
+    private async Task GelirGiderAsync()
+    {
+        DateTime bas = _dtBaslangic.DateTime.Date, bit = _dtBitis.DateTime.Date;
+        if (bit < bas) { Hata("Bitiş tarihi başlangıçtan önce olamaz."); return; }
+
+        var sonuc = await Servis<MasrafServisi>().GelirGiderAsync(bas, bit);
+        if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+        var r = sonuc.Veri!;
+        _lblRaporBaslik.Text = $"Gelir-gider raporu   •   Gelir {r.Gelir:N2}  −  Gider {r.Gider:N2}  =  Net {r.Net:N2} TL";
+
+        var gv = TabloGoster(r.Satirlar);
+        Sutun(gv, nameof(GelirGiderSatiri.Grup), "Grup");
+        Sutun(gv, nameof(GelirGiderSatiri.Kalem), "Kalem");
+        Sutun(gv, nameof(GelirGiderSatiri.Tutar), "Tutar (TL)", "N2", toplam: true);
+
+        // Gider satırları kırmızı.
+        gv.RowStyle += (_, e) =>
+        {
+            if (gv.GetRow(e.RowHandle) is GelirGiderSatiri { Tutar: < 0 })
+            {
+                e.Appearance.ForeColor = Color.Firebrick;
+                e.Appearance.Options.UseForeColor = true;
+            }
+        };
     }
 
     // İçerik alanını temizler, yeni bir tablo koyar ve tablonun görünümünü döndürür.
