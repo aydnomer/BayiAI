@@ -20,10 +20,12 @@ public class TanimServisi : ServisBase
     private readonly IRepository<Urun> _urunler;
     private readonly IRepository<Tahsilat> _tahsilatlar;
     private readonly IslemLogServisi _log;
+    private readonly IRepository<Masraf>? _masraflar;   // Masraf yapılmış hesap silinemesin diye (isteğe bağlı)
 
     public TanimServisi(IRepository<Bolge> bolgeler, IRepository<Kategori> kategoriler, IRepository<KasaBanka> kasaBankalar,
                         IRepository<Bayi> bayiler, IRepository<Urun> urunler, IRepository<Tahsilat> tahsilatlar,
-                        IslemLogServisi log, OturumBilgisi oturum, TimeProvider? saat = null)
+                        IslemLogServisi log, OturumBilgisi oturum, TimeProvider? saat = null,
+                        IRepository<Masraf>? masraflar = null)
         : base(oturum, saat)
     {
         _bolgeler = bolgeler;
@@ -33,6 +35,7 @@ public class TanimServisi : ServisBase
         _urunler = urunler;
         _tahsilatlar = tahsilatlar;
         _log = log;
+        _masraflar = masraflar;
     }
 
     // ==================== BÖLGE ====================
@@ -186,6 +189,8 @@ public class TanimServisi : ServisBase
 
         if (await _tahsilatlar.VarMiAsync(x => x.KasaBankaId == kasaBankaId))
             return IslemSonucu<bool>.Hata($"'{kb.Ad}' hesabına tahsilat yapılmış, silinemez.");
+        if (_masraflar is not null && await _masraflar.VarMiAsync(x => x.KasaBankaId == kasaBankaId))
+            return IslemSonucu<bool>.Hata($"'{kb.Ad}' hesabından masraf ödenmiş, silinemez.");
 
         return await SilVeLoglaAsync(_kasaBankalar, kb, "KasaBanka", kb.Ad);
     }

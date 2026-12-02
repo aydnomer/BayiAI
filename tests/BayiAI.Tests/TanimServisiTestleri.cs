@@ -206,4 +206,20 @@ public class TanimServisiTestleri
         Assert.False(sonuc.Basarili);
         Assert.False(kasa.SilindiMi);
     }
+
+    [Fact]
+    public async Task MasrafOdenmisKasa_Silinemez()
+    {
+        var masraflar = new SahteRepository<Masraf>();
+        var servis = new TanimServisi(_bolgeler, _kategoriler, _kasaBankalar, _bayiler, _urunler, _tahsilatlar,
+                                      new IslemLogServisi(_loglar, _oturum, _saat), _oturum, _saat, masraflar);
+        var kasa = (await servis.KasaBankaKaydetAsync(new KasaBanka { Ad = "Merkez Kasa", Tip = KasaBankaTipi.Kasa })).Veri!;
+        masraflar.Kayitlar.Add(new Masraf { KasaBankaId = kasa.Id, Kategori = "Kira", Tutar = 100 });
+
+        var sonuc = await servis.KasaBankaSilAsync(kasa.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("masraf", sonuc.Mesaj);
+        Assert.False(kasa.SilindiMi);
+    }
 }

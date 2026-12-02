@@ -146,4 +146,21 @@ public class TahsilatServisiTestleri
 
         Assert.False(sonuc.Basarili);
     }
+
+    [Fact]
+    public async Task ListeSatirlari_BayiVeHesapAdiylaGelir_TarihSuzulur()
+    {
+        await _servis.AlAsync(1, 1, 250, OdemeTipi.KrediKarti, "Kasım ödemesi");
+        DateTime bugun = _saat.GetUtcNow().DateTime.Date;
+
+        var bugunku = await _servis.ListeSatirlariAsync(bugun, bugun);
+        var dunku = await _servis.ListeSatirlariAsync(bugun.AddDays(-1), bugun.AddDays(-1));
+
+        var satir = Assert.Single(bugunku.Veri!);
+        Assert.Equal("Ak Ticaret", satir.Bayi);
+        Assert.Equal("Merkez Kasa", satir.Hesap);
+        Assert.Equal("Kredi kartı", satir.OdemeTipi);
+        Assert.Equal(250m, satir.Tutar);
+        Assert.Empty(dunku.Veri!);
+    }
 }
