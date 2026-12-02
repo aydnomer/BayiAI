@@ -1,4 +1,5 @@
-﻿using BayiAI.Business.Guvenlik;
+﻿using BayiAI.Business.Dogrulama;
+using BayiAI.Business.Guvenlik;
 using BayiAI.Core;
 using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
@@ -33,15 +34,20 @@ public class KullaniciServisi : ServisBase
     }
 
     // Yeni kullanıcı. geciciSifre: Admin'in belirlediği ilk şifre, kullanıcı ilk girişte değiştirecek.
-    public async Task<IslemSonucu<Kullanici>> EkleAsync(string adSoyad, string kullaniciAdi, KullaniciRolu rol, string geciciSifre)
+    // eposta / telefon: İsteğe bağlı iletişim bilgileri (şifre sıfırlama bildirimi vb. için).
+    public async Task<IslemSonucu<Kullanici>> EkleAsync(string adSoyad, string kullaniciAdi, KullaniciRolu rol, string geciciSifre,
+                                                        string? eposta = null, string? telefon = null)
     {
         if (YetkiHatasi(Yetki.KullaniciYonetimi) is string yetkiHatasi) return IslemSonucu<Kullanici>.Hata(yetkiHatasi);
 
         adSoyad = adSoyad.Trim();
         // Kullanıcı adını tek biçimde sakla: boşluksuz, küçük harf. "Ali " ve "ali" aynı kişi sayılsın.
         kullaniciAdi = kullaniciAdi.Trim().ToLowerInvariant();
+        eposta = EpostaSadelestir(eposta);
+        telefon = BosIseNull(telefon);
 
         var hatalar = new List<string>();
+        IletisimKontrol(eposta, telefon, hatalar);
         if (adSoyad.Length == 0) hatalar.Add("Ad soyad boş olamaz.");
         if (adSoyad.Length > 100) hatalar.Add("Ad soyad en fazla 100 karakter olabilir.");
         if (kullaniciAdi.Length < 3) hatalar.Add("Kullanıcı adı en az 3 karakter olmalı.");
@@ -56,7 +62,7 @@ public class KullaniciServisi : ServisBase
 
         if (hatalar.Count > 0) return IslemSonucu<Kullanici>.Hata(string.Join(Environment.NewLine, hatalar));
 
-        var kullanici = new Kullanici { AdSoyad = adSoyad, KullaniciAdi = kullaniciAdi, Rol = rol };
+        var kullanici = new Kullanici { AdSoyad = adSoyad, KullaniciAdi = kullaniciAdi, Rol = rol, Eposta = eposta, Telefon = telefon };
         // sonrakiGiristeDegistirsin: true → İlk girişte "şifrenizi değiştirin" uyarısı çıkar.
         kullanici.SifreAta(SifreHasher.Hashle(geciciSifre), sonrakiGiristeDegistirsin: true);
 
@@ -68,7 +74,9 @@ public class KullaniciServisi : ServisBase
     }
 
     // Ad, rol ve aktiflik güncellemesi.
-    public async Task<IslemSonucu<Kullanici>> GuncelleAsync(int kullaniciId, string adSoyad, KullaniciRolu rol, bool aktifMi)
+    // eposta / telefon null gelirse (eski çağrılar) mevcut değer korunur; boş metin gelirse silinir.
+    public async Task<IslemSonucu<Kullanici>> GuncelleAsync(int kullaniciId, string adSoyad, KullaniciRolu rol, bool aktifMi,
+                                                            string? eposta = null, string? telefon = null)
     {
         if (YetkiHatasi(Yetki.KullaniciYonetimi) is string yetkiHatasi) return IslemSonucu<Kullanici>.Hata(yetkiHatasi);
 
@@ -78,6 +86,12 @@ public class KullaniciServisi : ServisBase
         adSoyad = adSoyad.Trim();
         if (adSoyad.Length == 0) return IslemSonucu<Kullanici>.Hata("Ad soyad boş olamaz.");
         if (!Enum.IsDefined(rol)) return IslemSonucu<Kullanici>.Hata("Rol seçilmeli.");
+
+        string? yeniEposta = eposta is null ? k.Eposta : EpostaSadelestir(eposta);
+        string? yeniTelefon = telefon is null ? k.Telefon : BosIseNull(telefon);
+        var iletisimHatalari = new List<string>();
+        IletisimKontrol(yeniEposta, yeniTelefon, iletisimHatalari);
+        if (iletisimHatalari.Count > 0) return IslemSonucu<Kullanici>.Hata(string.Join(Environment.NewLine, iletisimHatalari));
 
         // Kendini kilitleme koruması.
         bool kendisi = Oturum.KullaniciId == kullaniciId;
@@ -94,6 +108,8 @@ public class KullaniciServisi : ServisBase
         k.AdSoyad = adSoyad;
         k.Rol = rol;
         k.AktifMi = aktifMi;
+        k.Eposta = yeniEposta;
+        k.Telefon = yeniTelefon;
 
         _kullanicilar.Guncelle(k);
         await _kullanicilar.KaydetAsync();
@@ -138,5 +154,21 @@ public class KullaniciServisi : ServisBase
         return IslemSonucu<bool>.Basari(true, "Şifreniz değiştirildi.");
     }
 
-    private static string Ozet(Kullanici k) => $"{k.KullaniciAdi} | {k.AdSoyad} | {k.Rol} | {(k.AktifMi ? "Aktif" : "Pasif")}";
+    // E-posta ve telefon kontrolü. İkisi de zorunlu değil; girildiyse biçimi doğru olmalı.
+    private static void IletisimKontrol(string? eposta, string? telefon, List<string> hatalar)
+    {
+        if (eposta?.Length > 100) hatalar.Add("E-posta en fazla 100 karakter olabilir.");
+        else if (!Dogrulayici.EpostaGecerliMi(eposta)) hatalar.Add("E-posta adresi geçersiz.");
+        if (telefon?.Length > 20) hatalar.Add("Telefon en fazla 20 karakter olabilir.");
+        else if (!Dogrulayici.TelefonGecerliMi(telefon)) hatalar.Add("Telefon numarası 10-11 haneli olmalı.");
+    }
+
+    // Boşlukları atar, boşsa null yapar.
+    private static string? BosIseNull(string? metin) => string.IsNullOrWhiteSpace(metin) ? null : metin.Trim();
+
+    // E-posta tek biçimde saklanır: boşluksuz, küçük harf.
+    private static string? EpostaSadelestir(string? eposta) => BosIseNull(eposta)?.ToLowerInvariant();
+
+    private static string Ozet(Kullanici k) =>
+        $"{k.KullaniciAdi} | {k.AdSoyad} | {k.Rol} | {(k.AktifMi ? "Aktif" : "Pasif")} | {k.Eposta} | {k.Telefon}";
 }

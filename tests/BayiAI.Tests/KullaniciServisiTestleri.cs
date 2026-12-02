@@ -211,4 +211,41 @@ public class KullaniciServisiTestleri
         Assert.True(sonuc.Basarili, sonuc.Mesaj);
         Assert.False(satis.SifreDegistirmeli);
     }
+
+    // ---------- İLETİŞİM BİLGİLERİ ----------
+
+    [Fact]
+    public async Task Eposta_KucukHarfeCevrilir_TelefonKirpilir()
+    {
+        var sonuc = await _servis.EkleAsync("Ayşe Kaya", "ayse", KullaniciRolu.Muhasebe, "Gecici123",
+                                            eposta: " Ayse.Kaya@Firma.com ", telefon: " 0532 111 22 33 ");
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal("ayse.kaya@firma.com", sonuc.Veri!.Eposta);
+        Assert.Equal("0532 111 22 33", sonuc.Veri.Telefon);
+    }
+
+    [Theory]
+    [InlineData("yanlis-adres", null)]
+    [InlineData(null, "123")]
+    public async Task HataliEpostaVeyaTelefon_Reddedilir(string? eposta, string? telefon)
+    {
+        var sonuc = await _servis.EkleAsync("Ayşe Kaya", "ayse", KullaniciRolu.Muhasebe, "Gecici123", eposta, telefon);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Single(_kullanicilar.Kayitlar);   // Sadece admin
+    }
+
+    [Fact]
+    public async Task Guncelle_EpostaVerilmezseEskisiKorunur_BosVerilirseSilinir()
+    {
+        var k = (await _servis.EkleAsync("Ayşe Kaya", "ayse", KullaniciRolu.Muhasebe, "Gecici123", "ayse@firma.com", "05321112233")).Veri!;
+
+        await _servis.GuncelleAsync(k.Id, "Ayşe Kaya", KullaniciRolu.Muhasebe, true);
+        Assert.Equal("ayse@firma.com", k.Eposta);
+
+        await _servis.GuncelleAsync(k.Id, "Ayşe Kaya", KullaniciRolu.Muhasebe, true, eposta: "", telefon: "");
+        Assert.Null(k.Eposta);
+        Assert.Null(k.Telefon);
+    }
 }
