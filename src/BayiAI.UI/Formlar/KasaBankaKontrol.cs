@@ -7,7 +7,8 @@ using DevExpress.XtraGrid.Views.Grid;
 namespace BayiAI.UI.Formlar;
 
 // Kasa ve banka hesapları ekranı: Üstte toplamlar, ortada hesapların bakiyeleri,
-// altta seçilen hesabın hareketleri. Sadece okuma yapar; tahsilat girişi Tahsilatlar ekranından.
+// altta seçilen hesabın hareketleri (tahsilatlar artı, masraflar eksi).
+// Sadece okuma yapar; tahsilat girişi Tahsilatlar, masraf girişi Masraflar ekranından.
 // Ekran kodla oluşturuluyor (tasarım dosyası yok), yerleşim pencere boyutuna göre büyür.
 public class KasaBankaKontrol : TemelKontrol
 {
@@ -64,10 +65,19 @@ public class KasaBankaKontrol : TemelKontrol
         // --- Seçili hesabın hareketleri
         (_gridHareketler, _gvHareketler) = Liste();
         Sutun(_gvHareketler, nameof(KasaHareketSatiri.Tarih), "Tarih", "dd.MM.yyyy HH:mm", tarihMi: true);
-        Sutun(_gvHareketler, nameof(KasaHareketSatiri.Bayi), "Bayi");
+        Sutun(_gvHareketler, nameof(KasaHareketSatiri.Bayi), "Bayi / Masraf");
         Sutun(_gvHareketler, nameof(KasaHareketSatiri.OdemeTipi), "Ödeme tipi");
         Sutun(_gvHareketler, nameof(KasaHareketSatiri.Aciklama), "Açıklama");
         Sutun(_gvHareketler, nameof(KasaHareketSatiri.Tutar), "Tutar (TL)", "N2");
+        // Masraflar (çıkış) eksi tutarla gelir, kırmızı görünsün.
+        _gvHareketler.RowCellStyle += (_, e) =>
+        {
+            if (e.Column.FieldName == nameof(KasaHareketSatiri.Tutar) && e.CellValue is decimal tutar && tutar < 0)
+            {
+                e.Appearance.ForeColor = Color.Firebrick;
+                e.Appearance.Options.UseForeColor = true;
+            }
+        };
         _grpHareketler = Grup("Hareketler", _gridHareketler);
 
         // --- Ana yerleşim: Üst çubuk / kutular / hesaplar / hareketler alt alta.

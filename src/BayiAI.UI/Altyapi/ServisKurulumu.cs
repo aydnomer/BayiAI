@@ -60,6 +60,9 @@ public static class ServisKurulumu
         s.AddScoped<TahsilatServisi>();
         s.AddScoped<CariServisi>();
         s.AddScoped<RaporServisi>();
+        s.AddScoped<MasrafServisi>();
+        s.AddScoped<OzelFiyatServisi>();
+        s.AddScoped<TopluYuklemeServisi>();
         s.AddScoped<YapayZekaAsistani>();
 
         // ValidateOnBuild: Eksik kayıt varsa program açılırken hemen hata versin, ekran açılınca değil.
