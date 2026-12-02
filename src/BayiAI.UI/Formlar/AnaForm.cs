@@ -47,6 +47,7 @@ public partial class AnaForm : TemelForm
             new MenuOgesi("Faturalar", "Faturalar", Yetki.Fatura),
             new MenuOgesi("Tahsilatlar", "Tahsilatlar", Yetki.Tahsilat),
             new MenuOgesi("Kasa ve Bankalar", "KasaBanka", Yetki.Tahsilat),
+            new MenuOgesi("Masraflar", "Masraflar", Yetki.Tahsilat),
         }),
         ("Raporlar", new[]
         {
@@ -109,6 +110,19 @@ public partial class AnaForm : TemelForm
                 await AnaSayfaGosterAsync();
                 break;
 
+            // Üç sipariş menüsü aynı ekranı farklı başlangıç filtresiyle açar.
+            case "Siparisler":
+                IcerikGoster(new SiparisKontrol(SiparisKontrol.Mod.Siparisler));
+                break;
+
+            case "SiparisOnay":
+                IcerikGoster(new SiparisKontrol(SiparisKontrol.Mod.Onay));
+                break;
+
+            case "Sevkiyat":
+                IcerikGoster(new SiparisKontrol(SiparisKontrol.Mod.Sevkiyat));
+                break;
+
             case "Bayiler":
                 IcerikGoster(new BayiListeKontrol());
                 break;
@@ -125,6 +139,42 @@ public partial class AnaForm : TemelForm
 
             case "KasaBanka":
                 IcerikGoster(new KasaBankaKontrol());
+                break;
+
+            case "Masraflar":
+                IcerikGoster(new MasrafKontrol());
+                break;
+
+            case "Cari":
+                IcerikGoster(new CariKontrol());
+                break;
+
+            case "Faturalar":
+                IcerikGoster(new FaturaKontrol());
+                break;
+
+            case "Tahsilatlar":
+                IcerikGoster(new TahsilatKontrol());
+                break;
+
+            case "Kullanicilar":
+                IcerikGoster(new KullaniciKontrol());
+                break;
+
+            case "Tanimlar":
+                IcerikGoster(new TanimlarKontrol());
+                break;
+
+            case "FirmaAyarlari":
+                IcerikGoster(new FirmaAyarKontrol());
+                break;
+
+            case "YapayZeka":
+                IcerikGoster(new YapayZekaKontrol());
+                break;
+
+            case "Loglar":
+                IcerikGoster(new LogKontrol());
                 break;
 
             // Diğer ekranlar sırayla buraya eklenecek. Şimdilik bilgi yazısı gösteriyoruz.
