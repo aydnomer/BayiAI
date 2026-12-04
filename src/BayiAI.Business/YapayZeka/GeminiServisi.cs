@@ -82,6 +82,9 @@ public class GeminiServisi : IYapayZekaServisi
             throw new InvalidOperationException(AnahtarKarakterMesaji);
     }
 
+    // Ekranda "cevap nereden geldi" bilgisi.
+    public string SonKaynak => "Gemini";
+
     // sistemTalimati: Yapay zekanın "rolü" ve kuralları (ör. "Sen bir finans asistanısın, Türkçe cevap ver").
     // kullaniciMesaji: Asıl soru ve veriler.
     // iptal: Kullanıcı beklemekten vazgeçerse isteği yarıda kesmek için.

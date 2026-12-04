@@ -30,17 +30,30 @@ public static class ServisKurulumu
         s.AddSingleton<OturumBilgisi>();          // Giriş yapan kullanıcı: program boyunca tek
         s.AddSingleton(TimeProvider.System);      // Gerçek saat (testlerde sahte saat kullanıyorduk)
 
-        // Yapay zeka: Gemini. Anahtar, model ve yedek modeller appsettings.json'dan gelir.
-        // "YapayZeka:YedekModeller" bir dizidir (["model-a", "model-b"]). Yazılmamışsa varsayılan yedekler kullanılır.
+        // Yapay zeka. "YapayZeka:Saglayici" ayarına göre:
+        //   "Gemini" (varsayılan): Önce Gemini, olmazsa bilgisayardaki yerel model (Ollama) → yedekli.
+        //   "Ollama": Sadece yerel model; Gemini hiç denenmez (internet / API anahtarı gerekmez).
+        // Gemini: Anahtar, model ve yedek modeller ("YapayZeka:YedekModeller" dizisi) appsettings.json'dan gelir.
+        // Ollama: "YapayZeka:Ollama:Adres" (varsayılan http://localhost:11434), "YapayZeka:Ollama:Model" (varsayılan qwen2.5:3b).
         var yedekModeller = ayarlar.GetSection("YapayZeka:YedekModeller").GetChildren()
             .Select(c => c.Value ?? "")
             .Where(m => !string.IsNullOrWhiteSpace(m))
             .ToList();
-        s.AddSingleton<IYapayZekaServisi>(_ => new GeminiServisi(
-            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
-            ayarlar["YapayZeka:ApiAnahtari"] ?? "",
-            ayarlar["YapayZeka:Model"] ?? GeminiServisi.VarsayilanModel,
-            yedekModeller.Count > 0 ? yedekModeller : null));
+        s.AddSingleton<IYapayZekaServisi>(_ =>
+        {
+            // Yerel model daha yavaş olabilir: Zaman aşımı 90 sn.
+            var ollama = new OllamaServisi(new HttpClient { Timeout = TimeSpan.FromSeconds(90) },
+                                           ayarlar["YapayZeka:Ollama:Adres"], ayarlar["YapayZeka:Ollama:Model"]);
+            if (string.Equals(ayarlar["YapayZeka:Saglayici"], "Ollama", StringComparison.OrdinalIgnoreCase))
+                return ollama;
+
+            var gemini = new GeminiServisi(
+                new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+                ayarlar["YapayZeka:ApiAnahtari"] ?? "",
+                ayarlar["YapayZeka:Model"] ?? GeminiServisi.VarsayilanModel,
+                yedekModeller.Count > 0 ? yedekModeller : null);
+            return new YedekliYapayZekaServisi(gemini, ollama);
+        });
 
         // ---------- Veritabanı (Scoped) ----------
         string baglanti = ayarlar.GetConnectionString("BayiAI")

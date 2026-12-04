@@ -369,7 +369,8 @@ public class YapayZekaKontrol : TemelKontrol
                 return;
             }
             _txtCevap.Text = (sonuc.Veri ?? "").Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
-            _lblDurum.Text = $"{baslik}  •  {sure.Elapsed.TotalSeconds:N1} sn";
+            // Cevabın hangi yapay zekadan geldiği de yazılır: "• Gemini" veya "• Yerel model (Ollama)".
+            _lblDurum.Text = $"{baslik}  •  {sure.Elapsed.TotalSeconds:N1} sn  •  {Servis<YapayZekaAsistani>().SonKaynak}";
         }
         catch (Exception ex)
         {

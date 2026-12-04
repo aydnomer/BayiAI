@@ -293,10 +293,12 @@ public class YapayZekaAsistani : ServisBase
             hata = "Yapay zeka zamanında cevap vermedi. Biraz sonra tekrar deneyin.";
             teknik = TeknikAyrinti(ex);
         }
-        // InvalidOperationException: GeminiServisi'nin kendi anlaşılır hataları (anahtar yok, anahtar yanlış...).
+        // InvalidOperationException: Yapay zeka servislerinin kendi anlaşılır hataları (anahtar yok, Ollama kapalı...).
+        // İçinde asıl hata (iç hata) varsa onun teknik özeti de kayda yazılır.
         catch (InvalidOperationException ex)
         {
             hata = ex.Message;
+            if (ex.InnerException != null) teknik = TeknikAyrinti(ex.InnerException);
         }
         kronometre.Stop();
 
@@ -313,6 +315,9 @@ public class YapayZekaAsistani : ServisBase
 
         return cevap is null ? IslemSonucu<string>.Hata(hata!) : IslemSonucu<string>.Basari(cevap);
     }
+
+    // Son başarılı cevabı hangi sağlayıcı verdi ("Gemini" / "Yerel model (Ollama)"). Ekranda soru bandında gösterilir.
+    public string SonKaynak => _ai.SonKaynak;
 
     // Ağ hatasının TÜRÜNE göre kullanıcıya doğru nedeni söyler. Sadece gerçekten bağlantı yoksa "internet" der.
     public static string BaglantiHatasiMesaji(HttpRequestException ex) => ex.HttpRequestError switch

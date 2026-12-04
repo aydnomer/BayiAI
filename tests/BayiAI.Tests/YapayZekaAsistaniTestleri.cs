@@ -13,6 +13,7 @@ public class SahteYapayZeka : IYapayZekaServisi
 {
     public string Cevap { get; set; } = "Sahte cevap";
     public Exception? FirlatilacakHata { get; set; }
+    public string SonKaynak { get; set; } = "Sahte";
     public int SoruSayisi { get; private set; }
     public string? SonTalimat { get; private set; }
     public string? SonMesaj { get; private set; }
