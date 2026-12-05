@@ -1,4 +1,4 @@
-using BayiAI.Core.Interfaces;
+﻿using BayiAI.Core.Interfaces;
 
 namespace BayiAI.Business.YapayZeka;
 
@@ -38,7 +38,8 @@ public class YedekliYapayZekaServisi : IYapayZekaServisi
         try
         {
             string cevap = await _yedek.SorAsync(sistemTalimati, kullaniciMesaji, iptal);
-            _sonKaynak = _yedek.SonKaynak;
+            // Yedeğe neden geçildiğini ekranda göster (teşhis için): "Yerel model (Ollama) - Gemini: ..."
+            _sonKaynak = $"{_yedek.SonKaynak} (neden: {_birincil.SonKaynak} - {Mesaj(birincilHata).ReplaceLineEndings(" ")})";
             return cevap;
         }
         catch (Exception yedekHata) when (GeciciMi(yedekHata, iptal))

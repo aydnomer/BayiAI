@@ -107,7 +107,7 @@ public class YerelYapayZekaTestleri
         string cevap = await servis.SorAsync("t", "m");
 
         Assert.Equal("Yerel cevap", cevap);
-        Assert.Equal("Yerel model (Ollama)", servis.SonKaynak);
+        Assert.StartsWith("Yerel model (Ollama) (neden: Gemini - ", servis.SonKaynak);
         Assert.Equal(1, ollama.SoruSayisi);
     }
 
