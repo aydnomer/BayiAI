@@ -13,7 +13,7 @@ BayiAI, ürünlerini bayiler üzerinden satan üretici ve toptancı firmalar iç
 - **Ürün ve stok:** Kategori ağacı, kritik stok uyarısı, her stok hareketinin kaydı
 - **Ön muhasebe:** Fatura, tahsilat, kasa/banka, bayi cari hesabı (borç/alacak), vadesi geçmiş alacaklar
 - **Risk kontrolü:** Risk limitini aşan bayinin siparişi sevk edilmez
-- **Raporlar:** Fatura, cari ekstre, satış grafikleri (DevExpress XtraReports / ChartControl)
+- **Raporlar:** Yazdırılabilir / PDF fatura (önizleme penceresinden), cari ekstre, satış grafikleri (DevExpress ChartControl)
 - **Yapay zeka:**
   - Sipariş tahmini (bayinin geçmiş siparişlerine göre)
   - Bayi risk yorumu (bakiye, gecikmiş faturalar, ödeme geçmişi)

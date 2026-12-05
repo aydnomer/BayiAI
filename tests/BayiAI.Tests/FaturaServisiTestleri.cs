@@ -176,4 +176,23 @@ public class FaturaServisiTestleri
 
         Assert.False((await _servis.ListeSatirlariAsync()).Basarili);
     }
+
+    [Fact]
+    public async Task YazdirmaVerisi_FirmaBayiKalemVeTutarlariniVerir()
+    {
+        _ayarlar.Kayitlar.Add(TestYardimci.IdVer(new FirmaAyar { Unvan = "Deneme A.Ş." }, 1));
+        var s = SiparisEkle(SiparisDurumu.SevkEdildi);
+        var f = (await _servis.KesAsync(s.Id)).Veri!;
+
+        var sonuc = await _servis.YazdirmaVerisiAsync(f.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        var v = sonuc.Veri!;
+        Assert.Equal("Deneme A.Ş.", v.FirmaUnvan);
+        Assert.Equal("Ak Ticaret", v.BayiUnvan);
+        var kalem = Assert.Single(v.Kalemler);
+        Assert.Equal(2, kalem.Miktar);
+        Assert.Equal(200m, kalem.Tutar);
+        Assert.Equal(240m, v.GenelToplam);
+    }
 }
