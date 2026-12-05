@@ -389,7 +389,7 @@ public class GeminiServisiTestleri
     {
         var gemini = new GeminiServisi(new HttpClient(new SiraliSahteGonderici()), "a", "gemini-3.6-flash");
 
-        Assert.Equal(["gemini-3.6-flash", "gemini-3.5-flash-lite"], gemini.Modeller);
-        Assert.Equal("gemini-3.8-flash", GeminiServisi.VarsayilanModel);
+        Assert.Equal(["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"], gemini.Modeller);
+        Assert.Equal("gemini-3.6-flash", GeminiServisi.VarsayilanModel);
     }
 }

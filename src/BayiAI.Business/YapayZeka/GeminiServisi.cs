@@ -18,10 +18,10 @@ namespace BayiAI.Business.YapayZeka;
 public class GeminiServisi : IYapayZekaServisi
 {
     // appsettings'te model yazılmamışsa kullanılacak model.
-    public const string VarsayilanModel = "gemini-3.8-flash";
+    public const string VarsayilanModel = "gemini-3.6-flash";
 
     // appsettings'te "YapayZeka:YedekModeller" yoksa kullanılacak yedekler (sırayla denenir).
-    public static readonly IReadOnlyList<string> VarsayilanYedekModeller = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
+    public static readonly IReadOnlyList<string> VarsayilanYedekModeller = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
 
     // Aynı modelde en fazla kaç kez TEKRAR denenecek (ilk deneme hariç) ve her tekrardan önce ne kadar beklenecek.
     private static readonly TimeSpan[] TekrarBeklemeleri = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
