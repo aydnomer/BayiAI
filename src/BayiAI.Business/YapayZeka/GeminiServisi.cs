@@ -96,10 +96,17 @@ public class GeminiServisi : IYapayZekaServisi
         // Gemini'nin beklediği JSON biçimi. "new { ... }": Adı olmayan (anonim) bir nesne. JSON'a aynen bu şekilde çevrilir:
         // { "system_instruction": { "parts": [ { "text": "..." } ] },
         //   "contents": [ { "role": "user", "parts": [ { "text": "..." } ] } ] }
-        var govde = new
+        // generationConfig.thinkingConfig.thinkingBudget = 0: Modelin uzun "düşünme" aşamasını kapatır, cevap 2-3 kat hızlı gelir.
+        // (Bu sorular veriyi özetleme işi; derin akıl yürütme gerekmiyor.) Hafif ("lite") modeller bu ayarı kabul etmez, onlara gönderilmez.
+        var govde = new JsonObject
         {
-            system_instruction = new { parts = new[] { new { text = sistemTalimati } } },
-            contents = new[] { new { role = "user", parts = new[] { new { text = kullaniciMesaji } } } }
+            ["system_instruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = sistemTalimati }) },
+            ["contents"] = new JsonArray(new JsonObject
+            {
+                ["role"] = "user",
+                ["parts"] = new JsonArray(new JsonObject { ["text"] = kullaniciMesaji })
+            }),
+            ["generationConfig"] = new JsonObject { ["thinkingConfig"] = new JsonObject { ["thinkingBudget"] = 0 } }
         };
 
         return await DayanikliGonderAsync(govde, iptal);
@@ -211,6 +218,13 @@ public class GeminiServisi : IYapayZekaServisi
         string adres = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
         // using: İş bitince isteği ve cevabı bellekten temizle.
+        // Hafif modeller thinkingConfig'i reddeder (400): onlar için ayarı çıkar.
+        if (govde is JsonObject jo && model.Contains("lite", StringComparison.OrdinalIgnoreCase) && jo.ContainsKey("generationConfig"))
+        {
+            var kopya = (JsonObject)jo.DeepClone();
+            kopya.Remove("generationConfig");
+            govde = kopya;
+        }
         using var istek = new HttpRequestMessage(HttpMethod.Post, adres) { Content = JsonContent.Create(govde) };
         // Anahtarı adrese (URL) değil, başlığa (header) koyuyoruz. Adresler log'lara yazılabilir, anahtar sızmasın.
         istek.Headers.Add("x-goog-api-key", _apiAnahtari);
