@@ -17,6 +17,16 @@ namespace BayiAI.Business.Servisler;
 public record FaturaListeSatiri(int Id, string FaturaNo, DateTime FaturaTarihi, DateTime VadeTarihi, int BayiId, string Bayi,
                                 string SiparisNo, decimal AraToplam, decimal KdvTutari, decimal GenelToplam, int GecikmeGun);
 
+// Fatura çıktısı için gereken her şey (firma, bayi, kalemler, tutarlar).
+public record FaturaKalemSatiri(string UrunKodu, string UrunAd, string Birim, int Miktar, decimal BirimFiyat,
+                                decimal IskontoOrani, decimal KdvOrani, decimal Tutar);
+
+public record FaturaYazdirmaVerisi(string FaturaNo, DateTime FaturaTarihi, DateTime VadeTarihi, string SiparisNo,
+                                   string FirmaUnvan, string? FirmaVergiNo, string? FirmaVergiDairesi, string? FirmaAdres,
+                                   string? FirmaTelefon, byte[]? Logo,
+                                   string BayiUnvan, string BayiVergiNo, string? BayiVergiDairesi, string? BayiAdres,
+                                   List<FaturaKalemSatiri> Kalemler, decimal AraToplam, decimal KdvTutari, decimal GenelToplam);
+
 public class FaturaServisi : ServisBase
 {
     // Firma ayarı hiç girilmemişse kullanılacak vade.
@@ -130,6 +140,31 @@ public class FaturaServisi : ServisBase
                                                Math.Max(0, (bugun - f.VadeTarihi.Date).Days)))
             .ToList();
         return IslemSonucu<List<FaturaListeSatiri>>.Basari(liste);
+    }
+
+    // Fatura çıktısı (yazdır / PDF) için tüm veriyi toplar.
+    public async Task<IslemSonucu<FaturaYazdirmaVerisi>> YazdirmaVerisiAsync(int faturaId)
+    {
+        if (!Oturum.YetkiVarMi(Yetki.Fatura) && !Oturum.YetkiVarMi(Yetki.CariGoruntule))
+            return IslemSonucu<FaturaYazdirmaVerisi>.Hata("Bu işlem için yetkiniz yok.");
+
+        var f = await _faturalar.GetirAsync(faturaId);
+        if (f is null) return IslemSonucu<FaturaYazdirmaVerisi>.Hata("Fatura bulunamadı.");
+        var siparis = await _siparisler.KalemleriyleGetirAsync(f.SiparisId);
+        if (siparis is null) return IslemSonucu<FaturaYazdirmaVerisi>.Hata("Faturanın siparişi bulunamadı.");
+
+        var ayar = await _ayarlar.BulAsync(x => true);
+        var bayi = siparis.Bayi;
+        var kalemler = siparis.Kalemler
+            .Select(k => new FaturaKalemSatiri(k.Urun?.UrunKodu ?? "", k.Urun?.Ad ?? $"Ürün {k.UrunId}", k.Urun?.Birim ?? "Adet",
+                                               k.Miktar, k.BirimFiyat, k.IskontoOrani, k.KdvOrani, k.IskontoluTutar))
+            .ToList();
+
+        return IslemSonucu<FaturaYazdirmaVerisi>.Basari(new FaturaYazdirmaVerisi(
+            f.FaturaNo, f.FaturaTarihi, f.VadeTarihi, siparis.SiparisNo,
+            ayar?.Unvan ?? "", ayar?.VergiNo, ayar?.VergiDairesi, ayar?.Adres, ayar?.Telefon, ayar?.Logo,
+            bayi?.Unvan ?? $"Bayi {f.BayiId}", bayi?.VergiNo ?? "", bayi?.VergiDairesi, bayi?.Adres,
+            kalemler, f.AraToplam, f.KdvTutari, f.GenelToplam));
     }
 
     private static string Ozet(Fatura f) =>

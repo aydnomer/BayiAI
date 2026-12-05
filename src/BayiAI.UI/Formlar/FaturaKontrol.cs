@@ -33,6 +33,7 @@ public class FaturaKontrol : TemelKontrol
             FiltreEtiketi("Bitiş"), _dtBitis,
             _chkVadesiGecen,
             Buton("Listele", async (_, _) => await YukleAsync(), 90),
+            Buton("Yazdır / PDF", async (_, _) => await YazdirAsync(), 120),
             Buton("Excel'e aktar", (_, _) => ExcelAktar(this, _grid, "Faturalar"), 120),
         });
 
@@ -78,6 +79,22 @@ public class FaturaKontrol : TemelKontrol
         Controls.Add(yerlesim);
 
         Load += async (_, _) => { if (!DesignMode) await YukleAsync(); };
+    }
+
+    // Seçili faturanın önizlemesini açar; oradan yazıcıya veya "Microsoft Print to PDF" ile PDF'e gönderilir.
+    private async Task YazdirAsync()
+    {
+        if (_gv.GetFocusedRow() is not FaturaListeSatiri satir) { Hata("Önce listeden bir fatura seçin."); return; }
+        try
+        {
+            var sonuc = await Servis<FaturaServisi>().YazdirmaVerisiAsync(satir.Id);
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            FaturaYazdirici.Onizle(this, sonuc.Veri!);
+        }
+        catch (Exception ex)
+        {
+            Hata("Fatura çıktısı hazırlanamadı:\n" + ex.GetBaseException().Message);
+        }
     }
 
     private async Task YukleAsync()
