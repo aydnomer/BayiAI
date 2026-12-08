@@ -1,8 +1,22 @@
-namespace BayiAI.Core.Enums;
+﻿namespace BayiAI.Core.Enums;
 
 public enum KullaniciRolu : byte { Admin = 1, Satis = 2, Depo = 3, Muhasebe = 4 }
 
 public enum SiparisDurumu : byte { Beklemede = 1, Onaylandi = 2, SevkEdildi = 3, TeslimEdildi = 4, Iptal = 5 }
+
+public static class SiparisDurumuYardimci
+{
+    // Ekranda ve hata mesajlarında görünecek Türkçe durum adı (enum adı "Onaylandi" gibi ASCII olduğu için).
+    public static string Adi(this SiparisDurumu durum) => durum switch
+    {
+        SiparisDurumu.Beklemede => "Onay bekliyor",
+        SiparisDurumu.Onaylandi => "Onaylandı",
+        SiparisDurumu.SevkEdildi => "Sevk edildi",
+        SiparisDurumu.TeslimEdildi => "Teslim edildi",
+        SiparisDurumu.Iptal => "İptal",
+        _ => durum.ToString()
+    };
+}
 
 public enum StokHareketTipi : byte { Giris = 1, Cikis = 2, Sayim = 3 }
 

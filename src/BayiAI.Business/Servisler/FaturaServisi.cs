@@ -64,7 +64,7 @@ public class FaturaServisi : ServisBase
         if (siparis is null) return IslemSonucu<Fatura>.Hata("Sipariş bulunamadı.");
 
         if (siparis.Durum != SiparisDurumu.SevkEdildi && siparis.Durum != SiparisDurumu.TeslimEdildi)
-            return IslemSonucu<Fatura>.Hata($"Sadece sevk edilmiş siparişe fatura kesilir. Siparişin durumu: {siparis.Durum}.");
+            return IslemSonucu<Fatura>.Hata($"Sadece sevk edilmiş siparişe fatura kesilir. Siparişin durumu: {siparis.Durum.Adi()}.");
 
         if (await _faturalar.VarMiAsync(x => x.SiparisId == siparisId))
             return IslemSonucu<Fatura>.Hata($"{siparis.SiparisNo} için zaten fatura kesilmiş.");

@@ -72,4 +72,15 @@ public class YetkiMatrisiTestleri
     [InlineData(KullaniciRolu.Muhasebe, Yetki.KullaniciYonetimi, false)]
     public void RolYetkileri(KullaniciRolu rol, Yetki yetki, bool beklenen) =>
         Assert.Equal(beklenen, YetkiMatrisi.YetkiliMi(rol, yetki));
+
+    [Fact]
+    public void SiparisDurumHatasi_TurkceDurumAdlariniGosterir()
+    {
+        var s = new Siparis { BayiId = 1, KullaniciId = 1, SiparisNo = "SIP1" };
+        s.DurumDegistir(SiparisDurumu.Onaylandi);
+
+        var ex = Assert.Throws<BayiAI.Core.Exceptions.IsKuraliException>(() => s.DurumDegistir(SiparisDurumu.Onaylandi));
+
+        Assert.Equal("Sipariş 'Onaylandı' durumundan 'Onaylandı' durumuna geçemez.", ex.Message);
+    }
 }

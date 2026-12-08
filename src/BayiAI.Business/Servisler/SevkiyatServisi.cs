@@ -45,7 +45,7 @@ public class SevkiyatServisi : ServisBase
         // EF Core değişen nesneleri hafızada tutar; yarım kalan bir değişiklik sonraki bir KaydetAsync'te
         // yanlışlıkla veritabanına yazılabilir. Bu yüzden önce "her şey uygun mu?" diye bakıyoruz.
         if (siparis.Durum != SiparisDurumu.Onaylandi)
-            return IslemSonucu<Sevkiyat>.Hata($"Sadece onaylanmış sipariş sevk edilebilir. Siparişin durumu: {siparis.Durum}.");
+            return IslemSonucu<Sevkiyat>.Hata($"Sadece onaylanmış sipariş sevk edilebilir. Siparişin durumu: {siparis.Durum.Adi()}.");
 
         // Önce TÜM kalemlerin stoğunu kontrol et. Biri bile yetmezse hiçbirine dokunma.
         foreach (var kalem in siparis.Kalemler)

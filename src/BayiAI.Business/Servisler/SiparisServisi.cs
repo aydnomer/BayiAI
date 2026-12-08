@@ -155,15 +155,7 @@ public class SiparisServisi : ServisBase
     }
 
     // Ekranda görünecek Türkçe durum adı.
-    public static string DurumAdi(SiparisDurumu durum) => durum switch
-    {
-        SiparisDurumu.Beklemede => "Onay bekliyor",
-        SiparisDurumu.Onaylandi => "Onaylandı",
-        SiparisDurumu.SevkEdildi => "Sevk edildi",
-        SiparisDurumu.TeslimEdildi => "Teslim edildi",
-        SiparisDurumu.Iptal => "İptal",
-        _ => durum.ToString()
-    };
+    public static string DurumAdi(SiparisDurumu durum) => durum.Adi();
 
     // Beklemedeki siparişi onaylar. Onay anında stok ve risk tekrar kontrol edilir,
     // çünkü sipariş girildikten sonra stok azalmış veya bayinin borcu artmış olabilir.

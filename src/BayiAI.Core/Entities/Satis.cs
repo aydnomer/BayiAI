@@ -1,4 +1,4 @@
-using BayiAI.Core.Enums;
+﻿using BayiAI.Core.Enums;
 using BayiAI.Core.Exceptions;
 
 namespace BayiAI.Core.Entities;
@@ -70,7 +70,7 @@ public class Siparis : BelgeBase
         };
 
         if (!gecerli)
-            throw new IsKuraliException($"Sipariş '{Durum}' durumundan '{yeni}' durumuna geçemez.");
+            throw new IsKuraliException($"Sipariş '{Durum.Adi()}' durumundan '{yeni.Adi()}' durumuna geçemez.");
 
         Durum = yeni;
     }
