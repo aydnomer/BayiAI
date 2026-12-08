@@ -103,10 +103,12 @@ public class TahsilatServisi : ServisBase
         if (!Oturum.YetkiVarMi(Yetki.Tahsilat) && !Oturum.YetkiVarMi(Yetki.CariGoruntule))
             return IslemSonucu<List<Tahsilat>>.Hata("Bu işlem için yetkiniz yok.");
 
+        // Tarihler gün olarak verilir (saat yok): Bitiş gününün tamamı dahil olsun diye "ertesi günün başından küçük" diyoruz.
+        DateTime? bas = baslangic?.Date, sonrakiGun = bitis?.Date.AddDays(1);
         var liste = await _tahsilatlar.ListeleAsync(x =>
             (bayiId == null || x.BayiId == bayiId) &&
-            (baslangic == null || x.Tarih >= baslangic) &&
-            (bitis == null || x.Tarih <= bitis));
+            (bas == null || x.Tarih >= bas) &&
+            (sonrakiGun == null || x.Tarih < sonrakiGun));
 
         return IslemSonucu<List<Tahsilat>>.Basari(liste.OrderByDescending(x => x.Tarih).ToList());
     }

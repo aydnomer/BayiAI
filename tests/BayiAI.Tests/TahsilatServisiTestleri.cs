@@ -163,4 +163,15 @@ public class TahsilatServisiTestleri
         Assert.Equal(250m, satir.Tutar);
         Assert.Empty(dunku.Veri!);
     }
+
+    [Fact]
+    public async Task Listele_BitisGunuIcindekiTahsilatDaGelir()
+    {
+        await _servis.AlAsync(1, 1, 100, OdemeTipi.Nakit);   // Bugün saat 10:00
+        DateTime bugun = _saat.GetUtcNow().DateTime.Date;
+
+        var sonuc = await _servis.ListeleAsync(baslangic: bugun, bitis: bugun);
+
+        Assert.Single(sonuc.Veri!);
+    }
 }
