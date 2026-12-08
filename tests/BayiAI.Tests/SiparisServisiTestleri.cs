@@ -299,6 +299,21 @@ public class SiparisServisiTestleri
     }
 
     [Fact]
+    public async Task Onayla_SevkEdilmisSiparis_DurumHatasiVerir_StokHatasiDegil()
+    {
+        var s = (await SuSiparisiVer(10)).Veri!;
+        s.DurumDegistir(SiparisDurumu.Onaylandi);
+        s.DurumDegistir(SiparisDurumu.SevkEdildi);
+        _su.StokDus(50);   // Sevkten sonra stok bitti; yine de hata "stok yetersiz" olmamalı
+
+        var sonuc = await _servis.OnaylaAsync(s.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("Sevk edildi", sonuc.Mesaj);
+        Assert.DoesNotContain("stok", sonuc.Mesaj);
+    }
+
+    [Fact]
     public async Task SatisPersoneli_SiparisOnaylayamaz()
     {
         var s = (await SuSiparisiVer(1)).Veri!;

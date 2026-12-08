@@ -167,6 +167,10 @@ public class SiparisServisi : ServisBase
         if (siparis is null) return IslemSonucu<Siparis>.Hata("Sipariş bulunamadı.");
         if (siparis.Bayi is null) return IslemSonucu<Siparis>.Hata("Siparişin bayisi bulunamadı.");
 
+        // Durum kontrolü en başta: Zaten onaylı / sevk edilmiş / iptal siparişte "stok yetersiz" gibi alakasız bir hata görünmesin.
+        if (siparis.Durum != SiparisDurumu.Beklemede)
+            return IslemSonucu<Siparis>.Hata($"Sadece onay bekleyen sipariş onaylanır. Siparişin durumu: {siparis.Durum.Adi()}.");
+
         try
         {
             // Her kalem için depoda yeterli ürün var mı?
