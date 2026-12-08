@@ -1,4 +1,4 @@
-using System.Drawing.Printing;
+﻿using System.Drawing.Printing;
 using BayiAI.Business.Servisler;
 
 namespace BayiAI.UI.Altyapi;
@@ -41,6 +41,7 @@ public static class FaturaYazdirici
         using var kalin = new Font("Segoe UI", 10F, FontStyle.Bold);
         using var normal = new Font("Segoe UI", 9.5F);
         using var kucuk = new Font("Segoe UI", 8.5F);
+        using var kucukKalin = new Font("Segoe UI", 8.5F, FontStyle.Bold);
         using var baslikF = new Font("Segoe UI", 22F, FontStyle.Bold);
         using var mavi = new SolidBrush(Color.FromArgb(37, 99, 235));
         using var gri = new SolidBrush(Color.FromArgb(100, 116, 139));
@@ -90,7 +91,7 @@ public static class FaturaYazdirici
         y += 100;
 
         // Tablo
-        int[] gen = { 70, 0, 50, 80, 55, 50, 85 };           // 0 = kalan genişlik (ürün adı)
+        int[] gen = { 70, 0, 80, 90, 50, 45, 90 };           // 0 = kalan genişlik (ürün adı)
         gen[1] = m.Width - gen.Sum();
         string[] baslik = { "Kod", "Ürün", "Miktar", "Birim fiyat", "İsk. %", "KDV %", "Tutar" };
         var x = new int[gen.Length + 1];
@@ -101,7 +102,7 @@ public static class FaturaYazdirici
         {
             g.FillRectangle(new SolidBrush(Color.FromArgb(241, 245, 249)), m.Left, y, m.Width, 24);
             for (int i = 0; i < baslik.Length; i++)
-                g.DrawString(baslik[i], kalin, siyah, new RectangleF(x[i] + 3, y + 3, gen[i] - 6, 20), i >= 2 ? sag : kes);
+                g.DrawString(baslik[i], kucukKalin, siyah, new RectangleF(x[i] + 3, y + 3, gen[i] - 6, 20), i >= 2 ? sag : kes);
             y += 26;
         }
         BaslikCiz();
