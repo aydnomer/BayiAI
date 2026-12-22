@@ -154,7 +154,7 @@ public class KasaBankaKontrol : TemelKontrol
         if (kaydet.ShowDialog(FindForm()) != DialogResult.OK) return;
         try
         {
-            _gridHesaplar.ExportToXlsx(kaydet.FileName);
+            Gorunum.ExceleYaz(_gridHesaplar, kaydet.FileName, "Kasa ve Bankalar");
             Bilgi("Liste Excel'e aktarıldı:\n" + kaydet.FileName);
         }
         catch (Exception ex)

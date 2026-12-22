@@ -382,7 +382,7 @@ public class RaporlarKontrol : TemelKontrol
         try
         {
             if (uzanti == "pdf") _grid.ExportToPdf(kaydet.FileName);
-            else _grid.ExportToXlsx(kaydet.FileName);
+            else Gorunum.ExceleYaz(_grid, kaydet.FileName, "Rapor");
             Bilgi("Rapor kaydedildi:\n" + kaydet.FileName);
         }
         catch (Exception ex)

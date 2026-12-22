@@ -230,7 +230,7 @@ public partial class UrunListeKontrol : TemelKontrol
 
         try
         {
-            gridUrunler.ExportToXlsx(kaydet.FileName);
+            Gorunum.ExceleYaz(gridUrunler, kaydet.FileName, "Ürünler");
             Bilgi("Liste Excel'e aktarıldı:\n" + kaydet.FileName);
         }
         catch (Exception ex)

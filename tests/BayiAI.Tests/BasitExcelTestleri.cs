@@ -76,6 +76,26 @@ public class BasitExcelTestleri
         Assert.Contains(".xlsx", hata.Message);
     }
 
+    // Liste dışa aktarımı: Sayılar gerçek sayı olarak yazılır, tek sayfa bulunur, toplam satırı en alttadır.
+    [Fact]
+    public void TabloYaz_SayilariSayiOlarakYazar_VeTekSayfaUretir()
+    {
+        var dosya = BasitExcel.TabloYaz("Siparişler", new[] { "Bayi", "Tutar", "Adet", "Özel", "Tarih" },
+            new[] { new object?[] { "Işık & Şen <Ltd>", 1234.5m, 3, true, new DateTime(2026, 12, 22) }, new object?[] { "Ak", 10m, 1, false, null } },
+            new object?[] { null, 1244.5m, null, null, null });
+
+        var satirlar = BasitExcel.Oku(new MemoryStream(dosya));
+        Assert.Equal(3, satirlar.Count);
+        Assert.Equal("Işık & Şen <Ltd>", satirlar[0]["Bayi"]);
+        Assert.Equal("1234,5", satirlar[0]["Tutar"]);
+        Assert.Equal("Evet", satirlar[0]["Özel"]);
+        Assert.Equal(new DateTime(2026, 12, 22).ToOADate().ToString(), satirlar[0]["Tarih"]);
+        Assert.Equal("1244,5", satirlar[2]["Tutar"]);
+
+        using var zip = new ZipArchive(new MemoryStream(dosya));
+        Assert.Single(zip.Entries, e => e.FullName.StartsWith("xl/worksheets/"));
+    }
+
     // Excel'in ürettiği yapıya benzer küçük bir .xlsx (sayfa yolu workbook ilişkisinden bulunur).
     private static byte[] ElleXlsx(string sharedStrings, string satirlar)
     {

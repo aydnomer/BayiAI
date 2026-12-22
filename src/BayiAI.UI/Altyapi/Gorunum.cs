@@ -4,6 +4,7 @@ using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 
 namespace BayiAI.UI.Altyapi;
@@ -514,6 +515,34 @@ public static class Gorunum
         return yukseklik + satirYuksekligi;
     }
 
+    // Tablonun ekranda görünen halini (sütun sırası, filtre, sıralama, alt toplamlar) .xlsx dosyasına yazar.
+    // Kendi Excel yazıcımız (BasitExcel) kullanılır; dosyada yalnızca listenin sayfası bulunur.
+    public static void ExceleYaz(GridControl grid, string dosyaYolu, string sayfaAdi)
+    {
+        var gv = (GridView)grid.MainView;
+        var sutunlar = gv.VisibleColumns.Cast<GridColumn>().ToList();
+
+        // Sayı, tarih ve evet/hayır olduğu gibi; diğerleri (metin, enum, seçim listesi) ekranda göründüğü yazıyla.
+        object? Deger(int satir, GridColumn s) => gv.GetRowCellValue(satir, s) switch
+        {
+            null or DBNull => null,
+            Enum => gv.GetRowCellDisplayText(satir, s),
+            decimal or double or float or DateTime or bool => gv.GetRowCellValue(satir, s),
+            int or long or short or byte when s.ColumnEdit is null => gv.GetRowCellValue(satir, s),
+            _ => gv.GetRowCellDisplayText(satir, s)
+        };
+
+        // DataRowCount: Filtre uygulandıysa sadece görünen satırlar.
+        var satirlar = Enumerable.Range(0, gv.DataRowCount)
+            .Select(i => (IReadOnlyList<object?>)sutunlar.Select(s => Deger(i, s)).ToList());
+        var toplamlar = sutunlar
+            .Select(s => gv.OptionsView.ShowFooter && s.SummaryItem.SummaryType == DevExpress.Data.SummaryItemType.Sum ? s.SummaryItem.SummaryValue : null)
+            .ToList();
+
+        File.WriteAllBytes(dosyaYolu, BayiAI.Business.Aktarim.BasitExcel.TabloYaz(
+            sayfaAdi, sutunlar.Select(s => s.GetTextCaption()).ToList(), satirlar.ToList(), toplamlar));
+    }
+
     // Tabloyu Excel'e aktarır. Kayıt penceresi açar; dosya açıksa anlaşılır hata verir.
     public static void ExcelAktar(Control sahip, GridControl grid, string dosyaOneki)
     {
@@ -525,7 +554,7 @@ public static class Gorunum
         if (kaydet.ShowDialog(sahip.FindForm()) != DialogResult.OK) return;
         try
         {
-            grid.ExportToXlsx(kaydet.FileName);
+            ExceleYaz(grid, kaydet.FileName, dosyaOneki);
             XtraMessageBox.Show(sahip.FindForm(), "Liste Excel'e aktarıldı:\n" + kaydet.FileName, "Bilgi",
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

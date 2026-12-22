@@ -265,7 +265,7 @@ public partial class BayiListeKontrol : TemelKontrol
 
         try
         {
-            gridBayiler.ExportToXlsx(kaydet.FileName);
+            Gorunum.ExceleYaz(gridBayiler, kaydet.FileName, "Bayiler");
             Bilgi("Liste Excel'e aktarıldı:\n" + kaydet.FileName);
         }
         catch (Exception ex)

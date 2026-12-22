@@ -74,6 +74,16 @@ public static class BasitExcel
     // Başlık satırı kalın, sütunlar geniş olan boş bir şablon dosyası üretir. satirlar verilirse onlar da yazılır.
     public static byte[] Yaz(string sayfaAdi, IReadOnlyList<string> basliklar, IEnumerable<IReadOnlyList<string>>? satirlar = null)
     {
+        var govde = new StringBuilder();
+        int no = 2;
+        foreach (var satir in satirlar ?? Enumerable.Empty<IReadOnlyList<string>>())
+            SatirYaz(govde, no++, satir, stil: 0);
+        return DosyaOlustur(sayfaAdi, basliklar, basliklar.Select(b => Math.Max(14, b.Length + 6)).ToList(), govde.ToString());
+    }
+
+    // Tek sayfalı .xlsx paketini kurar. govde: Başlıktan sonraki satırların hazır XML'i.
+    private static byte[] DosyaOlustur(string sayfaAdi, IReadOnlyList<string> basliklar, IReadOnlyList<int> genislikler, string govde)
+    {
         var sb = new StringBuilder();
         sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
         sb.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
@@ -81,15 +91,10 @@ public static class BasitExcel
         sb.Append("<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>");
         sb.Append("<cols>");
         for (int i = 0; i < basliklar.Count; i++)
-        {
-            int genislik = Math.Max(14, basliklar[i].Length + 6);
-            sb.Append($"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{genislik}\" customWidth=\"1\"/>");
-        }
+            sb.Append($"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{genislikler[i]}\" customWidth=\"1\"/>");
         sb.Append("</cols><sheetData>");
         SatirYaz(sb, 1, basliklar, stil: 1);
-        int no = 2;
-        foreach (var satir in satirlar ?? Enumerable.Empty<IReadOnlyList<string>>())
-            SatirYaz(sb, no++, satir, stil: 0);
+        sb.Append(govde);
         sb.Append("</sheetData></worksheet>");
 
         using var bellek = new MemoryStream();
@@ -120,23 +125,52 @@ public static class BasitExcel
                 "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
                 "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
                 "</Relationships>");
-            // Stil 0: normal, stil 1: kalın yazı + açık mavi zemin (başlık).
+            // Stil 0: normal, 1: başlık (kalın + açık mavi), 2: para, 3: tam sayı, 4: tarih, 5: tarih + saat,
+            // 6: kalın para, 7: kalın tam sayı, 8: kalın metin (toplam satırı).
             Ekle(zip, "xl/styles.xml",
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
                 "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+                "<numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"dd\\.mm\\.yyyy\"/><numFmt numFmtId=\"165\" formatCode=\"dd\\.mm\\.yyyy\\ hh:mm\"/></numFmts>" +
                 "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>" +
                 "<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>" +
                 "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDEBF7\"/><bgColor indexed=\"64\"/></patternFill></fill></fills>" +
                 "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>" +
                 "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-                "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>" +
-                "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/></cellXfs>" +
+                "<cellXfs count=\"9\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>" +
+                "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/>" +
+                SayiStili(4, 0) + SayiStili(3, 0) + SayiStili(164, 0) + SayiStili(165, 0) + SayiStili(4, 1) + SayiStili(3, 1) + SayiStili(0, 1) +
+                "</cellXfs>" +
                 "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>" +
                 "</styleSheet>");
             Ekle(zip, "xl/worksheets/sheet1.xml", sb.ToString());
         }
         return bellek.ToArray();
     }
+
+    // Ekrandaki listeyi Excel'e yazar. Sayı ve tarihler metin değil gerçek Excel değeri olur (toplanabilir, sıralanabilir).
+    // toplamlar: Altta kalın yazılan toplam satırı; o sütunda toplam yoksa null.
+    public static byte[] TabloYaz(string sayfaAdi, IReadOnlyList<string> basliklar, IEnumerable<IReadOnlyList<object?>> satirlar,
+                                  IReadOnlyList<object?>? toplamlar = null)
+    {
+        var liste = satirlar.ToList();
+        var sb = new StringBuilder();
+        int no = 2;
+        foreach (var satir in liste) DegerSatiriYaz(sb, no++, satir, kalin: false);
+        if (toplamlar is not null && toplamlar.Any(t => t is not null)) DegerSatiriYaz(sb, no, toplamlar, kalin: true);
+
+        // Sütun genişliği: Başlık ve değerlerin en uzunu (en az 12, en çok 60 karakter).
+        var genislikler = basliklar.Select((b, i) => Math.Clamp(
+            liste.Select(s => i < s.Count ? DegerUzunlugu(s[i]) : 0).Append(b.Length).Max() + 3, 12, 60)).ToList();
+        return DosyaOlustur(sayfaAdi, basliklar, genislikler, sb.ToString());
+    }
+
+    private static int DegerUzunlugu(object? d) => d switch
+    {
+        null => 0,
+        DateTime => 16,
+        decimal or double or float => 14,
+        _ => d.ToString()?.Length ?? 0
+    };
 
     // "AB" → 27 (0'dan başlar: A = 0). "B12" gibi hücre adresinin harf kısmını kullanır.
     public static int SutunNo(string hucreAdresi)
@@ -229,6 +263,38 @@ public static class BasitExcel
             string adres = SutunAdi(i) + satirNo;
             string stilAttr = stil > 0 ? $" s=\"{stil}\"" : "";
             sb.Append($"<c r=\"{adres}\" t=\"inlineStr\"{stilAttr}><is><t xml:space=\"preserve\">{SecurityElement.Escape(degerler[i] ?? "")}</t></is></c>");
+        }
+        sb.Append("</row>");
+    }
+
+    private static string SayiStili(int bicimNo, int yaziNo) =>
+        $"<xf numFmtId=\"{bicimNo}\" fontId=\"{yaziNo}\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\"/>";
+
+    // Değerleri türüne göre yazar: sayı, tarih, evet/hayır veya metin. null hücre boş kalır.
+    private static void DegerSatiriYaz(StringBuilder sb, int satirNo, IReadOnlyList<object?> degerler, bool kalin)
+    {
+        sb.Append($"<row r=\"{satirNo}\">");
+        for (int i = 0; i < degerler.Count; i++)
+        {
+            string adres = SutunAdi(i) + satirNo;
+            switch (degerler[i])
+            {
+                case null:
+                    break;
+                case decimal or double or float:
+                    sb.Append($"<c r=\"{adres}\" s=\"{(kalin ? 6 : 2)}\"><v>{Convert.ToString(degerler[i], CultureInfo.InvariantCulture)}</v></c>");
+                    break;
+                case int or long or short or byte:
+                    sb.Append($"<c r=\"{adres}\" s=\"{(kalin ? 7 : 3)}\"><v>{Convert.ToString(degerler[i], CultureInfo.InvariantCulture)}</v></c>");
+                    break;
+                case DateTime t:   // Excel tarihi "1900'den beri geçen gün" sayısı olarak saklar.
+                    sb.Append($"<c r=\"{adres}\" s=\"{(t.TimeOfDay == TimeSpan.Zero ? 4 : 5)}\"><v>{t.ToOADate().ToString("0.##########", CultureInfo.InvariantCulture)}</v></c>");
+                    break;
+                default:
+                    string metin = degerler[i] is bool b ? (b ? "Evet" : "Hayır") : degerler[i]!.ToString() ?? "";
+                    sb.Append($"<c r=\"{adres}\" t=\"inlineStr\"{(kalin ? " s=\"8\"" : "")}><is><t xml:space=\"preserve\">{SecurityElement.Escape(metin)}</t></is></c>");
+                    break;
+            }
         }
         sb.Append("</row>");
     }
