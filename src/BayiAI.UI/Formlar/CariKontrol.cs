@@ -49,7 +49,8 @@ public class CariKontrol : TemelKontrol
         Sutun(_gvBayi, nameof(BayiBakiyeSatiri.Unvan), "Bayi");
         Sutun(_gvBayi, nameof(BayiBakiyeSatiri.Bakiye), "Bakiye (TL)", "N2", toplam: true);
         _gvBayi.Columns[nameof(BayiBakiyeSatiri.Kod)].Width = 70;
-        _gvBayi.Columns[nameof(BayiBakiyeSatiri.Unvan)].Width = 200;
+        _gvBayi.Columns[nameof(BayiBakiyeSatiri.Unvan)].Width = 160;
+        _gvBayi.Columns[nameof(BayiBakiyeSatiri.Bakiye)].Width = 115;   // Milyonluk tutar da sığsın
         _gvBayi.FocusedRowChanged += async (_, _) => { if (!_bayilerYukleniyor) await EkstreYukleAsync(); };
         // Borçlu bayi kırmızı, avanslı (eksi bakiye) yeşil.
         _gvBayi.RowCellStyle += (_, e) =>
