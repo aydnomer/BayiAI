@@ -36,7 +36,7 @@ public class CariKontrol : TemelKontrol
             Baslik("Cari Hesaplar"),
             FiltreEtiketi("Başlangıç"), _dtBaslangic,
             FiltreEtiketi("Bitiş"), _dtBitis,
-            Buton("Ekstre getir", async (_, _) => await EkstreYukleAsync(), 110),
+            Buton("Ekstre getir", async (_, _) => await EkstreGetirAsync(), 110),
             _btnTahsilat,
             _btnIade,
             Buton("Excel'e aktar", (_, _) => ExcelAktar(this, _gridEkstre, DosyaOneki()), 120),
@@ -149,18 +149,26 @@ public class CariKontrol : TemelKontrol
         await EkstreYukleAsync();
     }
 
-    private async Task EkstreYukleAsync()
+    // "Ekstre getir" düğmesi: Liste değişmese bile yenilendiği belli olsun diye başlığa saat yazılır.
+    private async Task EkstreGetirAsync()
+    {
+        if (SeciliBayiId is null) { Hata("Önce listeden bir bayi seçin."); return; }
+        if (await EkstreYukleAsync()) _grpEkstre.Text += $"  •  Yenilendi: {DateTime.Now:HH:mm:ss}";
+    }
+
+    // Seçili bayinin ekstresini yükler. Ekstre geldiyse true döner.
+    private async Task<bool> EkstreYukleAsync()
     {
         DateTime bas = _dtBaslangic.DateTime.Date, bit = _dtBitis.DateTime.Date;
-        if (bit < bas) { Hata("Bitiş tarihi başlangıçtan önce olamaz."); return; }
+        if (bit < bas) { Hata("Bitiş tarihi başlangıçtan önce olamaz."); return false; }
 
         await _kilit.WaitAsync();
         try
         {
             // Sıra beklerken seçim değişmiş olabilir: Her zaman o anki seçili bayi okunur.
-            if (SeciliBayiId is not int bayiId) { EkstreTemizle(); return; }
+            if (SeciliBayiId is not int bayiId) { EkstreTemizle(); return false; }
             var sonuc = await Servis<CariServisi>().EkstreAsync(bayiId, bas, bit);
-            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return false; }
             _ekstre = sonuc.Veri!;
 
             _gridEkstre.DataSource = _ekstre.Satirlar
@@ -172,10 +180,12 @@ public class CariKontrol : TemelKontrol
             _lblAlacak.Text = $"{_ekstre.ToplamAlacak:N2} TL";
             _lblSonBakiye.Text = $"{_ekstre.SonBakiye:N2} TL";
             _lblSonBakiye.ForeColor = _ekstre.SonBakiye > 0 ? Kirmizi : Yesil;
+            return true;
         }
         catch (Exception ex)
         {
             Hata("Ekstre yüklenemedi:\n" + ex.GetBaseException().Message);
+            return false;
         }
         finally
         {
