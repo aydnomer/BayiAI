@@ -81,6 +81,7 @@ public partial class AnaForm : TemelForm
     };
 
     private readonly OturumBilgisi _oturum;
+    private MenuTutamaci _tutamak = null!;                  // Sol menünün sürüklenen kenarı (MenuGorunumu'nda kurulur)
     private readonly LabelControl _lblRol = new();          // Üst bardaki rol rozeti ("Yönetici")
     private readonly Panel _ustCizgi = new() { Dock = DockStyle.Bottom, Height = 1, BackColor = Tema.Kenarlik };
     private readonly SimpleButton _btnMenu = new() { Text = "≡", ToolTip = "Menüyü daralt / genişlet" };   // Sol menüyü daraltır
@@ -100,6 +101,7 @@ public partial class AnaForm : TemelForm
         lblKullanici.Text = _oturum.AdSoyad ?? "";
         _lblRol.Text = RolAdi(_oturum.Rol);
         _lblRol.Visible = _lblRol.Text.Length > 0;
+        _tutamak.Hazirla();
         UstBarYerlesimi();
         MenuyuOlustur();
         await AnaSayfaGosterAsync();
@@ -107,7 +109,7 @@ public partial class AnaForm : TemelForm
 
     // ---------- SOL MENÜ GÖRÜNÜMÜ ----------
     // Koyu lacivert zemin, soluk gri grup başlıkları, kırık beyaz satırlar, seçili satırda solda mavi şerit.
-    // Üstteki ≡ düğmesiyle menü daraltılabilir (sadece ikonlar kalır).
+    // Üstteki ≡ düğmesiyle menü daraltılabilir (sadece ikonlar kalır); sağ kenarı fareyle sürüklenerek genişliği değiştirilir.
     private void MenuGorunumu()
     {
         var g = accMenu.Appearance;
@@ -128,6 +130,11 @@ public partial class AnaForm : TemelForm
         accMenu.OptionsMinimizing.NormalWidth = accMenu.Width;
         accMenu.CustomDrawElement += MenuOgesiCiz;
         accMenu.MouseLeave += (_, _) => accMenu.Invalidate();
+
+        // Tutamak menünün hemen sağında durur (yerleşim sırası: menü, tutamak, üst bar, içerik).
+        _tutamak = new MenuTutamaci(accMenu);
+        Controls.Add(_tutamak);
+        Controls.SetChildIndex(_tutamak, Controls.GetChildIndex(accMenu));
     }
 
     private static void Durum(DevExpress.Utils.AppearanceObject a, Color yazi, Font font)

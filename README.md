@@ -21,6 +21,7 @@ BayiAI, ürünlerini bayiler üzerinden satan üretici ve toptancı firmalar iç
 - **Eş zamanlı kullanım:** Aynı sipariş veya ürünü iki kişi aynı anda değiştirirse ikincisi uyarılır, kayıt ezilmez
 - **Raporlar:** Yazdırılabilir / PDF fatura (önizleme penceresinden), cari ekstre, satış grafikleri (DevExpress ChartControl)
 - **Kâr:** stok girişinde ağırlıklı ortalama alış fiyatı, satış anındaki maliyet, ürün / bayi / ay bazında brüt kâr ve masraflar düşülünce net kâr
+- Sol menü kenarından fareyle genişletilip daraltılabilir, seçilen genişlik hatırlanır
 - **Yapay zeka:**
   - Sipariş tahmini: miktarları program hesaplar (son 3 ayın ağırlıklı ortalaması), yapay zeka yorumlar
   - Bayi risk yorumu: risk seviyesini program belirler (limit doluluğu ve vadesi geçen borç), yapay zeka yorumlar
