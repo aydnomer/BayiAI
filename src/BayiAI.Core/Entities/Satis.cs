@@ -44,6 +44,20 @@ public class Siparis : BelgeBase
         HesaplaToplam();
     }
 
+    /// <summary>Beklemedeki siparişin tüm kalemlerini verilenlerle değiştirir (sipariş düzenleme).</summary>
+    public void KalemleriDegistir(IEnumerable<SiparisKalemi> yeniKalemler)
+    {
+        if (Durum != SiparisDurumu.Beklemede)
+            throw new IsKuraliException("Yalnızca beklemedeki sipariş düzenlenebilir.");
+
+        var liste = yeniKalemler.ToList();
+        if (liste.Count == 0)
+            throw new IsKuraliException("Siparişte en az bir ürün olmalı.");
+
+        _kalemler.Clear();
+        foreach (var k in liste) KalemEkle(k.Urun!, k.Miktar, k.IskontoOrani, k.BirimFiyat);
+    }
+
     public override void HesaplaToplam()
     {
         decimal brut = _kalemler.Sum(k => k.Miktar * k.BirimFiyat);

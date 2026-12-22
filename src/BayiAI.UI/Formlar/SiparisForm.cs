@@ -11,6 +11,7 @@ namespace BayiAI.UI.Formlar;
 // Yeni sipariş penceresi.
 // Bayi seçilir, ürünler miktarıyla eklenir. Her değişiklikte fiyatlar (özel fiyat veya bayi iskontosu),
 // KDV, toplamlar ve risk limiti serviste hesaplanıp gösterilir (önizleme; kaydetmez).
+// Onay bekleyen bir siparişle açılırsa düzenleme penceresi olur: Bayi kilitli, kalemler dolu gelir.
 // "Kaydet" denince aynı kurallar tekrar kontrol edilip sipariş "Onay bekliyor" durumunda kaydedilir.
 public class SiparisForm : TemelForm
 {
@@ -18,6 +19,9 @@ public class SiparisForm : TemelForm
     private readonly List<SiparisKalemGirdi> _taslak = new();
     private List<UrunSecenek> _urunler = new();
     private List<BayiSecenek> _bayiler = new();
+
+    // Düzenlenen sipariş; yeni siparişte null.
+    private readonly SiparisListeSatiri? _duzenlenen;
 
     private readonly LookUpEdit _lkpBayi = new();
     private readonly LabelControl _lblBayiBilgi;
@@ -32,9 +36,10 @@ public class SiparisForm : TemelForm
     // Kaydedilen siparişin Id'si (liste ekranı bu satıra odaklansın diye).
     public int? KaydedilenId { get; private set; }
 
-    public SiparisForm()
+    public SiparisForm(SiparisListeSatiri? duzenlenen = null)
     {
-        Text = "Yeni Sipariş";
+        _duzenlenen = duzenlenen;
+        Text = duzenlenen is null ? "Yeni Sipariş" : $"Siparişi Düzenle: {duzenlenen.SiparisNo}";
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
         ClientSize = new Size(1000, 680);
@@ -192,12 +197,26 @@ public class SiparisForm : TemelForm
             _lkpUrun.Properties.Columns.Add(new LookUpColumnInfo(nameof(UrunSecenek.Stok), "Stok")
             { FormatType = DevExpress.Utils.FormatType.Numeric, FormatString = "N0" });
 
+            if (_duzenlenen is not null) { await DuzenlemeyiHazirlaAsync(_duzenlenen); return; }
             if (_bayiler.Count == 0) Hata("Sipariş girilebilecek aktif bayi yok.");
         }
         catch (Exception ex)
         {
             Hata("Bayi ve ürün listesi yüklenemedi:\n" + ex.GetBaseException().Message);
         }
+    }
+
+    // Düzenleme: Siparişin kalemleri taslağa alınır. Önce taslak, sonra bayi: Bayi seçilince önizleme kendiliğinden çalışır.
+    private async Task DuzenlemeyiHazirlaAsync(SiparisListeSatiri siparis)
+    {
+        var sonuc = await Servis<SiparisServisi>().KalemleriAsync(siparis.Id);
+        if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+        if (_bayiler.All(b => b.Id != siparis.BayiId)) { Hata("Siparişin bayisi pasif durumda, sipariş düzenlenemez."); return; }
+
+        _taslak.AddRange(sonuc.Veri!.Select(k => new SiparisKalemGirdi(k.UrunId, k.Miktar)));
+        _txtAciklama.Text = siparis.Aciklama ?? "";
+        _lkpBayi.EditValue = siparis.BayiId;
+        _lkpBayi.Properties.ReadOnly = true;
     }
 
     private void BayiBilgisiGoster()
@@ -256,7 +275,7 @@ public class SiparisForm : TemelForm
         }
         try
         {
-            var sonuc = await Servis<SiparisServisi>().OnizlemeAsync(bayiId, _taslak.ToList());
+            var sonuc = await Servis<SiparisServisi>().OnizlemeAsync(bayiId, _taslak.ToList(), _duzenlenen?.Id ?? 0);
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return false; }
             _grid.DataSource = sonuc.Veri!.Kalemler;
             ToplamlariGoster(sonuc.Veri);
@@ -286,7 +305,9 @@ public class SiparisForm : TemelForm
         _btnKaydet.Enabled = false;
         try
         {
-            var sonuc = await Servis<SiparisServisi>().OlusturAsync(bayiId, _taslak.ToList(), _txtAciklama.Text);
+            var sonuc = _duzenlenen is null
+                ? await Servis<SiparisServisi>().OlusturAsync(bayiId, _taslak.ToList(), _txtAciklama.Text)
+                : await Servis<SiparisServisi>().GuncelleAsync(_duzenlenen.Id, _taslak.ToList(), _txtAciklama.Text);
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
             KaydedilenId = sonuc.Veri!.Id;
             Bilgi(sonuc.Mesaj);

@@ -490,4 +490,57 @@ public class SiparisServisiTestleri
     {
         Assert.Throws<IsKuraliException>(() => new SiparisKalemi(_su, 1, 0, ozelFiyat: 0));
     }
+
+    // ---------- DÜZENLEME ----------
+
+    [Fact]
+    public async Task Duzenleme_KalemiVeToplamiDegistirir_NumaraAyniKalir()
+    {
+        var siparis = (await SuSiparisiVer(2)).Veri!;
+
+        var sonuc = await _servis.GuncelleAsync(siparis.Id, new List<SiparisKalemGirdi> { new(_su.Id, 5) }, "Miktar arttı");
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(5, Assert.Single(siparis.Kalemler).Miktar);
+        Assert.Equal(540m, siparis.GenelToplam);   // 5 x 100 - %10 + %20 KDV
+        Assert.Equal("SIP2026000001", siparis.SiparisNo);
+        Assert.Equal("Miktar arttı", siparis.Aciklama);
+    }
+
+    [Fact]
+    public async Task OnaylananSiparis_Duzenlenemez()
+    {
+        var siparis = (await SuSiparisiVer(2)).Veri!;
+        await _servis.OnaylaAsync(siparis.Id);
+
+        var sonuc = await _servis.GuncelleAsync(siparis.Id, new List<SiparisKalemGirdi> { new(_su.Id, 5) });
+
+        Assert.False(sonuc.Basarili);
+        Assert.Equal(2, siparis.Kalemler.Single().Miktar);
+    }
+
+    [Fact]
+    public async Task Duzenleme_RiskteEskiTutarSayilmaz_LimitAsilirsaSiparisDegismez()
+    {
+        _bayi.RiskLimiti = 600;
+        var siparis = (await SuSiparisiVer(4)).Veri!;   // 432 TL
+
+        // 540 TL limitin altında: Eski 432 TL de sayılsaydı reddedilirdi.
+        Assert.True((await _servis.GuncelleAsync(siparis.Id, new List<SiparisKalemGirdi> { new(_su.Id, 5) })).Basarili);
+
+        // 1080 TL limiti aşar; sipariş 5 adette kalır.
+        Assert.False((await _servis.GuncelleAsync(siparis.Id, new List<SiparisKalemGirdi> { new(_su.Id, 10) })).Basarili);
+        Assert.Equal(5, siparis.Kalemler.Single().Miktar);
+    }
+
+    [Fact]
+    public async Task Duzenleme_BosKalemListesiVeYetkisizKullanici_Reddedilir()
+    {
+        var siparis = (await SuSiparisiVer(2)).Veri!;
+        Assert.False((await _servis.GuncelleAsync(siparis.Id, new List<SiparisKalemGirdi>())).Basarili);
+
+        GirisYap(KullaniciRolu.Depo);
+        Assert.False((await _servis.GuncelleAsync(siparis.Id, new List<SiparisKalemGirdi> { new(_su.Id, 5) })).Basarili);
+        Assert.Equal(2, siparis.Kalemler.Single().Miktar);
+    }
 }

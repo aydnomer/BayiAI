@@ -33,7 +33,7 @@ public class SiparisKontrol : TemelKontrol
     private readonly GroupControl _grpKalemler;
     private readonly LabelControl _lblAdet, _lblTutar, _lblOnayBekleyen, _lblSevkBekleyen;
 
-    private readonly SimpleButton _btnYeni, _btnOnayla, _btnIptal, _btnSevk, _btnTeslim, _btnFatura;
+    private readonly SimpleButton _btnYeni, _btnDuzenle, _btnOnayla, _btnIptal, _btnSevk, _btnTeslim, _btnFatura;
     private bool _hazirlaniyor = true;
 
     public SiparisKontrol(Mod mod)
@@ -76,13 +76,14 @@ public class SiparisKontrol : TemelKontrol
 
         // --- 2. satır: İşlem butonları
         _btnYeni = Buton("Yeni sipariş", async (_, _) => await YeniAsync(), 120);
+        _btnDuzenle = Buton("Düzenle", async (_, _) => await DuzenleAsync(), 100);
         _btnOnayla = Buton("Onayla", async (_, _) => await IslemAsync("onay"), 100);
         _btnIptal = Buton("İptal et", async (_, _) => await IslemAsync("iptal"), 100);
         _btnSevk = Buton("Sevk et", async (_, _) => await SevkEtAsync(), 100);
         _btnTeslim = Buton("Teslim edildi", async (_, _) => await IslemAsync("teslim"), 120);
         _btnFatura = Buton("Fatura kes", async (_, _) => await IslemAsync("fatura"), 110);
         var islemler = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty, Padding = new Padding(6, 0, 0, 0) };
-        islemler.Controls.AddRange(new Control[] { _btnYeni, _btnOnayla, _btnIptal, _btnSevk, _btnTeslim, _btnFatura });
+        islemler.Controls.AddRange(new Control[] { _btnYeni, _btnDuzenle, _btnOnayla, _btnIptal, _btnSevk, _btnTeslim, _btnFatura });
 
         // --- Özet kutuları
         var kutular = KutuSatiri(
@@ -168,7 +169,7 @@ public class SiparisKontrol : TemelKontrol
     // Yetkisi olmayan butonu hiç görmez.
     private void YetkileriUygula()
     {
-        _btnYeni.Visible = Oturum.YetkiVarMi(Yetki.SiparisGir);
+        _btnYeni.Visible = _btnDuzenle.Visible = Oturum.YetkiVarMi(Yetki.SiparisGir);
         _btnOnayla.Visible = _btnIptal.Visible = Oturum.YetkiVarMi(Yetki.SiparisOnayla);
         _btnSevk.Visible = _btnTeslim.Visible = Oturum.YetkiVarMi(Yetki.Sevkiyat);
         _btnFatura.Visible = Oturum.YetkiVarMi(Yetki.Fatura);
@@ -179,6 +180,7 @@ public class SiparisKontrol : TemelKontrol
     private void ButonlariAyarla()
     {
         var s = Secili();
+        _btnDuzenle.Enabled = s?.Durum == SiparisDurumu.Beklemede;
         _btnOnayla.Enabled = s?.Durum == SiparisDurumu.Beklemede;
         _btnIptal.Enabled = s?.Durum is SiparisDurumu.Beklemede or SiparisDurumu.Onaylandi;
         _btnSevk.Enabled = s?.Durum == SiparisDurumu.Onaylandi;
@@ -257,6 +259,13 @@ public class SiparisKontrol : TemelKontrol
     {
         using var form = new SiparisForm();
         if (form.ShowDialog(FindForm()) == DialogResult.OK) await YukleAsync(form.KaydedilenId);
+    }
+
+    private async Task DuzenleAsync()
+    {
+        if (Secili() is not SiparisListeSatiri s) { Bilgi("Önce listeden bir sipariş seçin."); return; }
+        using var form = new SiparisForm(s);
+        if (form.ShowDialog(FindForm()) == DialogResult.OK) await YukleAsync(s.Id);
     }
 
     private async Task SevkEtAsync()

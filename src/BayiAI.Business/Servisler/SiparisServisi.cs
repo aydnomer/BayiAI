@@ -92,16 +92,52 @@ public class SiparisServisi : ServisBase
         return IslemSonucu<Siparis>.Basari(siparis, $"{siparis.SiparisNo} numaralı sipariş oluşturuldu. Tutar: {siparis.GenelToplam:N2} TL.");
     }
 
+    // Onay bekleyen siparişi düzenler: Ürünler, miktarlar ve açıklama değişebilir; bayi ve sipariş numarası değişmez.
+    // Fiyat, iskonto ve KDV güncel değerlerle yeniden hesaplanır, risk limiti tekrar kontrol edilir.
+    public async Task<IslemSonucu<Siparis>> GuncelleAsync(int siparisId, List<SiparisKalemGirdi> kalemler, string? aciklama = null)
+    {
+        if (YetkiHatasi(Yetki.SiparisGir) is string yetkiHatasi) return IslemSonucu<Siparis>.Hata(yetkiHatasi);
+        if (Oturum.KullaniciId is not int kullaniciId) return IslemSonucu<Siparis>.Hata("Önce giriş yapın.");
+        if (kalemler.Count == 0) return IslemSonucu<Siparis>.Hata("Siparişte en az bir ürün olmalı.");
+
+        var siparis = await _siparisler.KalemleriyleGetirAsync(siparisId);
+        if (siparis is null) return IslemSonucu<Siparis>.Hata("Sipariş bulunamadı.");
+        if (siparis.Durum != SiparisDurumu.Beklemede)
+            return IslemSonucu<Siparis>.Hata($"Sadece onay bekleyen sipariş düzenlenir. Siparişin durumu: {siparis.Durum.Adi()}.");
+
+        // Yeni hali önce ayrı bir taslakta kurulur. Hata çıkarsa asıl siparişe hiç dokunulmamış olur.
+        var (taslak, bayi, hata) = await SiparisHazirlaAsync(siparis.BayiId, kalemler, kullaniciId, aciklama);
+        if (hata is not null) return IslemSonucu<Siparis>.Hata(hata);
+
+        string eskiOzet = Ozet(siparis);
+        try
+        {
+            // Siparişin eski tutarı riske katılmaz, yerine yeni tutarı sayılır.
+            await RiskKontrolAsync(bayi!, taslak!.GenelToplam, haricSiparisId: siparis.Id);
+            siparis.KalemleriDegistir(taslak.Kalemler);
+        }
+        catch (IsKuraliException ex)
+        {
+            return IslemSonucu<Siparis>.Hata(ex.Message);
+        }
+        siparis.Aciklama = taslak.Aciklama;
+
+        await _siparisler.KaydetAsync();
+        await _log.YazAsync("Siparis", siparis.Id, "Guncelle", eskiOzet, Ozet(siparis));
+        return IslemSonucu<Siparis>.Basari(siparis, $"{siparis.SiparisNo} güncellendi. Yeni tutar: {siparis.GenelToplam:N2} TL.");
+    }
+
     // Yeni sipariş penceresi için: Kalemlerin fiyatını, iskontosunu, toplamları ve riski hesaplar ama KAYDETMEZ.
     // Kullanıcı her ürün eklediğinde çağrılır; kaydedince aynı kurallar OlusturAsync'te tekrar uygulanır.
-    public async Task<IslemSonucu<SiparisOnizleme>> OnizlemeAsync(int bayiId, List<SiparisKalemGirdi> kalemler)
+    // haricSiparisId: Düzenlenen siparişin Id'si; eski tutarı riske ikinci kez katılmasın diye. Yeni siparişte 0.
+    public async Task<IslemSonucu<SiparisOnizleme>> OnizlemeAsync(int bayiId, List<SiparisKalemGirdi> kalemler, int haricSiparisId = 0)
     {
         if (YetkiHatasi(Yetki.SiparisGir) is string yetkiHatasi) return IslemSonucu<SiparisOnizleme>.Hata(yetkiHatasi);
 
         var (siparis, bayi, hata) = await SiparisHazirlaAsync(bayiId, kalemler, Oturum.KullaniciId ?? 0, null);
         if (hata is not null) return IslemSonucu<SiparisOnizleme>.Hata(hata);
 
-        decimal mevcutRisk = await RiskHesaplaAsync(bayi!, 0, haricSiparisId: 0);
+        decimal mevcutRisk = await RiskHesaplaAsync(bayi!, 0, haricSiparisId);
         decimal toplamRisk = mevcutRisk + siparis!.GenelToplam;
         string? uyari = bayi!.RiskLimiti > 0 && toplamRisk > bayi.RiskLimiti
             ? new RiskLimitiAsildiException(bayi.Unvan, toplamRisk, bayi.RiskLimiti).Message
