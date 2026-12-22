@@ -108,6 +108,79 @@ public class CariServisiTestleri
         Assert.False(sonuc.Basarili);
     }
 
+    // Ürünlü iade testleri için: Ak Ticaret'e 10 adet su sevk edilmiş, 5 adet çayın siparişi ise beklemede.
+    private (CariServisi Servis, Urun Su, SahteRepository<StokHareket> Hareketler) UrunluIadeHazirla()
+    {
+        var su = TestYardimci.IdVer(new Urun { UrunKodu = "SU-05", Ad = "Su 5 L", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, 1);
+        var cay = TestYardimci.IdVer(new Urun { UrunKodu = "CAY-1", Ad = "Çay", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, 2);
+        su.StokGir(40);
+        var urunler = new SahteRepository<Urun>();
+        urunler.Kayitlar.AddRange(new[] { su, cay });
+
+        var siparisler = new SahteSiparisRepository(_bayiler);
+        var sevkli = new Siparis { BayiId = 1, KullaniciId = 1, SiparisNo = "S1", SiparisTarihi = new DateTime(2026, 11, 1) };
+        sevkli.KalemEkle(su, 10, 0);
+        sevkli.DurumDegistir(SiparisDurumu.Onaylandi);
+        sevkli.DurumDegistir(SiparisDurumu.SevkEdildi);
+        var bekleyen = new Siparis { BayiId = 1, KullaniciId = 1, SiparisNo = "S2", SiparisTarihi = new DateTime(2026, 11, 2) };
+        bekleyen.KalemEkle(cay, 5, 0);
+        siparisler.EkleAsync(sevkli);
+        siparisler.EkleAsync(bekleyen);
+
+        var hareketler = new SahteRepository<StokHareket>();
+        var servis = new CariServisi(_cariHareketler, _bayiler, new IslemLogServisi(_loglar, _oturum, _saat), _oturum, _saat,
+                                     siparisler, urunler, hareketler);
+        return (servis, su, hareketler);
+    }
+
+    [Fact]
+    public async Task UrunluIade_StokArtar_HareketYazilir_BakiyeDuser()
+    {
+        var (servis, su, hareketler) = UrunluIadeHazirla();
+
+        var sonuc = await servis.IadeAsync(1, 240, "Hasarlı koli", urunId: 1, miktar: 2);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal(42, su.StokMiktari);
+        var hareket = Assert.Single(hareketler.Kayitlar);
+        Assert.Equal(StokHareketTipi.Giris, hareket.HareketTipi);
+        Assert.Equal(2, hareket.Miktar);
+        Assert.Equal(760m, (await servis.BakiyeAsync(1)).Veri);   // 1000 - 240
+    }
+
+    [Fact]
+    public async Task UrunluIade_SevkEdilendenFazlaOlamaz_OncekiIadelerDusulur()
+    {
+        var (servis, su, _) = UrunluIadeHazirla();
+        await servis.IadeAsync(1, 100, "İlk iade", urunId: 1, miktar: 7);
+
+        var sonuc = await servis.IadeAsync(1, 100, "İkinci iade", urunId: 1, miktar: 4);   // 10 - 7 = 3 kaldı
+
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("en fazla 3", sonuc.Mesaj);
+        Assert.Equal(47, su.StokMiktari);
+        Assert.Equal(900m, (await servis.BakiyeAsync(1)).Veri);   // İkinci iade cariye de yazılmadı
+    }
+
+    [Fact]
+    public async Task UrunluIade_SevkEdilmemisUrunReddedilir()
+    {
+        var (servis, _, hareketler) = UrunluIadeHazirla();
+
+        Assert.False((await servis.IadeAsync(1, 100, "Çay iadesi", urunId: 2, miktar: 1)).Basarili);
+        Assert.False((await servis.IadeAsync(2, 100, "Başka bayi", urunId: 1, miktar: 1)).Basarili);
+        Assert.Empty(hareketler.Kayitlar);
+    }
+
+    [Fact]
+    public async Task UrunluIade_TutarHataliysa_StokDegismez()
+    {
+        var (servis, su, _) = UrunluIadeHazirla();
+
+        Assert.False((await servis.IadeAsync(1, 0, "Tutar yok", urunId: 1, miktar: 2)).Basarili);
+        Assert.Equal(40, su.StokMiktari);
+    }
+
     [Fact]
     public async Task Iade_EksiTutarReddedilir()
     {

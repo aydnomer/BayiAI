@@ -15,6 +15,9 @@ public record CariEkstreSatiri(DateTime Tarih, CariIslemTipi IslemTipi, string? 
 public record CariEkstre(string BayiUnvan, DateTime Baslangic, DateTime Bitis, decimal Devir,
                          List<CariEkstreSatiri> Satirlar, decimal ToplamBorc, decimal ToplamAlacak, decimal SonBakiye);
 
+// İade penceresindeki ürün seçeneği. Kalan: Bayiye sevk edilen adet - daha önce iade edilen adet.
+public record IadeUrunu(int UrunId, string Ad, string Birim, int Kalan);
+
 // Bayi borç-alacak (cari) işlemleri: bakiye, ekstre, iade.
 // Bakiye işareti: Artı (+) = bayi bize borçlu. Eksi (-) = bayi fazla ödemiş (avans).
 public class CariServisi : ServisBase
@@ -22,14 +25,22 @@ public class CariServisi : ServisBase
     private readonly IRepository<CariHareket> _cariHareketler;
     private readonly IRepository<Bayi> _bayiler;
     private readonly IslemLogServisi _log;
+    // Ürünlü iade için (isteğe bağlı; sadece parasal işlem yapan testlerde verilmez).
+    private readonly ISiparisRepository? _siparisler;
+    private readonly IRepository<Urun>? _urunler;
+    private readonly IRepository<StokHareket>? _stokHareketleri;
 
     public CariServisi(IRepository<CariHareket> cariHareketler, IRepository<Bayi> bayiler, IslemLogServisi log,
-                       OturumBilgisi oturum, TimeProvider? saat = null)
+                       OturumBilgisi oturum, TimeProvider? saat = null, ISiparisRepository? siparisler = null,
+                       IRepository<Urun>? urunler = null, IRepository<StokHareket>? stokHareketleri = null)
         : base(oturum, saat)
     {
         _cariHareketler = cariHareketler;
         _bayiler = bayiler;
         _log = log;
+        _siparisler = siparisler;
+        _urunler = urunler;
+        _stokHareketleri = stokHareketleri;
     }
 
     // Bayinin güncel bakiyesi.
@@ -90,8 +101,42 @@ public class CariServisi : ServisBase
         return IslemSonucu<CariEkstre>.Basari(ekstre);
     }
 
+    // Stok hareketinin açıklaması bununla başlar: "İade BAY001". Bayinin daha önce ne kadar iade ettiğini
+    // bulurken de aynı metni ararız.
+    private static string IadeOneki(Bayi bayi) => $"İade {bayi.BayiKodu}";
+
+    // Bayinin iade edebileceği ürünler: Kendisine sevk edilmiş ve henüz iade edilmemiş olanlar.
+    public async Task<IslemSonucu<List<IadeUrunu>>> IadeEdilebilirUrunlerAsync(int bayiId)
+    {
+        if (YetkiHatasi(Yetki.Fatura) is string yetkiHatasi) return IslemSonucu<List<IadeUrunu>>.Hata(yetkiHatasi);
+        if (_siparisler is null || _stokHareketleri is null) return IslemSonucu<List<IadeUrunu>>.Basari(new());
+
+        var bayi = await _bayiler.GetirAsync(bayiId);
+        if (bayi is null) return IslemSonucu<List<IadeUrunu>>.Hata("Bayi bulunamadı.");
+
+        // Mal bayiye sevkiyatla ulaşır: Sadece sevk veya teslim edilmiş siparişlerin kalemleri sayılır.
+        var kalemler = (await _siparisler.KalemleriyleListeleAsync(new DateTime(2000, 1, 1), Simdi.AddDays(1)))
+            .Where(s => s.BayiId == bayiId && (s.Durum is SiparisDurumu.SevkEdildi or SiparisDurumu.TeslimEdildi))
+            .SelectMany(s => s.Kalemler);
+
+        string onek = IadeOneki(bayi) + ":";
+        var iadeler = await _stokHareketleri.ListeleAsync(x => x.HareketTipi == StokHareketTipi.Giris &&
+                                                               x.Aciklama != null && x.Aciklama.StartsWith(onek));
+
+        var liste = kalemler
+            .GroupBy(k => k.UrunId)
+            .Select(g => new IadeUrunu(g.Key, $"{g.First().Urun?.UrunKodu} - {g.First().Urun?.Ad}", g.First().Urun?.Birim ?? "Adet",
+                                       g.Sum(k => k.Miktar) - iadeler.Where(i => i.UrunId == g.Key).Sum(i => i.Miktar)))
+            .Where(u => u.Kalan > 0)
+            .OrderBy(u => u.Ad)
+            .ToList();
+        return IslemSonucu<List<IadeUrunu>>.Basari(liste);
+    }
+
     // İade: Bayi malı geri gönderdi veya fiyat farkı verildi. Bayinin borcu azalır (alacak yazılır).
-    public async Task<IslemSonucu<CariHareket>> IadeAsync(int bayiId, decimal tutar, string aciklama)
+    // urunId verilirse mal depoya geri girer: Stok artar ve stok hareketi yazılır.
+    // urunId verilmezse (fiyat farkı) stok değişmez.
+    public async Task<IslemSonucu<CariHareket>> IadeAsync(int bayiId, decimal tutar, string aciklama, int? urunId = null, int miktar = 0)
     {
         // İade parasal bir işlem olduğu için faturayı kesen (muhasebe) yapar.
         if (YetkiHatasi(Yetki.Fatura) is string yetkiHatasi) return IslemSonucu<CariHareket>.Hata(yetkiHatasi);
@@ -100,21 +145,56 @@ public class CariServisi : ServisBase
         var bayi = await _bayiler.GetirAsync(bayiId);
         if (bayi is null) return IslemSonucu<CariHareket>.Hata("Bayi bulunamadı.");
 
+        // Ürünlü iade kontrolleri: Hiçbir nesneyi değiştirmeden ÖNCE yapılır.
+        Urun? urun = null;
+        if (urunId is int id)
+        {
+            if (Oturum.KullaniciId is null) return IslemSonucu<CariHareket>.Hata("Önce giriş yapın.");
+            if (miktar <= 0) return IslemSonucu<CariHareket>.Hata("İade miktarı sıfırdan büyük olmalı.");
+
+            var urunler = await IadeEdilebilirUrunlerAsync(bayiId);
+            if (!urunler.Basarili) return IslemSonucu<CariHareket>.Hata(urunler.Mesaj);
+            var secilen = urunler.Veri!.FirstOrDefault(u => u.UrunId == id);
+            if (secilen is null) return IslemSonucu<CariHareket>.Hata("Bu ürün bayiye sevk edilmemiş veya tamamı iade edilmiş.");
+            if (miktar > secilen.Kalan)
+                return IslemSonucu<CariHareket>.Hata($"Bu üründen en fazla {secilen.Kalan} {secilen.Birim} iade edilebilir.");
+
+            urun = await _urunler!.GetirAsync(id);
+            if (urun is null) return IslemSonucu<CariHareket>.Hata("Ürün bulunamadı.");
+        }
+
         CariHareket hareket;
         try
         {
             // ÇOK BİÇİMLİLİK: IadeIslemi de bir ICariIslem; alacak tarafına yazar.
             ICariIslem islem = new IadeIslemi(bayiId, tutar, aciklama.Trim());
             hareket = islem.HareketOlustur();   // Tutar 0 veya eksiyse CariHareket hata fırlatır.
+            urun?.StokGir(miktar);              // Mal depoya geri girdi (fiyat farkında urun null, stok değişmez).
         }
         catch (IsKuraliException ex)
         {
             return IslemSonucu<CariHareket>.Hata(ex.Message);
         }
 
+        if (urun != null)
+        {
+            string not = $"{IadeOneki(bayi)}: {aciklama.Trim()}";
+            await _stokHareketleri!.EkleAsync(new StokHareket
+            {
+                UrunId = urun.Id,
+                Tarih = Simdi,
+                HareketTipi = StokHareketTipi.Giris,
+                Miktar = miktar,
+                Aciklama = not.Length > 300 ? not[..300] : not,   // Sütun en fazla 300 karakter
+                KullaniciId = Oturum.KullaniciId!.Value
+            });
+        }
+
         await _cariHareketler.EkleAsync(hareket);
+        // Cari hareket, ürün stoğu ve stok hareketi tek KaydetAsync ile yazılır: Ya hepsi ya hiçbiri (transaction).
         await _cariHareketler.KaydetAsync();
-        await _log.YazAsync("CariHareket", hareket.Id, "Iade", yeniDeger: $"Bayi {bayiId} | {tutar:N2} TL | {aciklama.Trim()}");
-        return IslemSonucu<CariHareket>.Basari(hareket, $"{bayi.Unvan} için {tutar:N2} TL iade kaydedildi.");
+        await _log.YazAsync("CariHareket", hareket.Id, "Iade", yeniDeger: $"Bayi {bayiId} | {tutar:N2} TL | {(urun is null ? "" : $"{miktar} {urun.Birim} {urun.UrunKodu} | ")}{aciklama.Trim()}");
+        return IslemSonucu<CariHareket>.Basari(hareket, $"{bayi.Unvan} için {tutar:N2} TL iade kaydedildi." +
+            (urun is null ? "" : $" {urun.Ad} stoğu: {urun.StokMiktari}."));
     }
 }
