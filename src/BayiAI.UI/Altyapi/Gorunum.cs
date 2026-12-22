@@ -515,6 +515,17 @@ public static class Gorunum
         return yukseklik + satirYuksekligi;
     }
 
+    // Penceredeki bir satırı (etiket + kutu) gizler, altındakileri yukarı kaydırır ve pencereyi kısaltır; boşluk kalmaz.
+    public static void SatiriGizle(Form form, Control etiket, Control kutu, Control sonrakiKutu)
+    {
+        int fark = sonrakiKutu.Top - kutu.Top;
+        int sinir = kutu.Bottom;
+        etiket.Visible = kutu.Visible = false;
+        foreach (Control c in form.Controls)
+            if (c.Top >= sinir) c.Top -= fark;
+        form.ClientSize = new Size(form.ClientSize.Width, form.ClientSize.Height - fark);
+    }
+
     // Tablonun ekranda görünen halini (sütun sırası, filtre, sıralama, alt toplamlar) .xlsx dosyasına yazar.
     // Kendi Excel yazıcımız (BasitExcel) kullanılır; dosyada yalnızca listenin sayfası bulunur.
     public static void ExceleYaz(GridControl grid, string dosyaYolu, string sayfaAdi)

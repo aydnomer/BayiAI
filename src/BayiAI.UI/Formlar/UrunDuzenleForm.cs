@@ -1,5 +1,7 @@
-﻿using BayiAI.Business.Servisler;
+﻿using BayiAI.Business.Guvenlik;
+using BayiAI.Business.Servisler;
 using BayiAI.Core.Entities;
+using BayiAI.Core.Enums;
 using BayiAI.UI.Altyapi;
 using DevExpress.XtraEditors.Controls;
 
@@ -13,11 +15,14 @@ public partial class UrunDuzenleForm : TemelForm
     private static readonly string[] Birimler = { "Adet", "Koli", "Paket", "Kasa", "Kg", "Lt", "Metre" };
 
     private readonly Urun _urun;
+    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici görür
 
     public UrunDuzenleForm(Urun urun, IReadOnlyList<KategoriSecenek> kategoriler)
     {
         InitializeComponent();
         _urun = urun;
+        _maliyetGorur = Servis<OturumBilgisi>().YetkiVarMi(Yetki.KarGoruntule);
+        if (!_maliyetGorur) Gorunum.SatiriGizle(this, lblAlis, spnAlis, cmbKdv);
 
         lkpKategori.Properties.DataSource = kategoriler;
         lkpKategori.Properties.DisplayMember = nameof(KategoriSecenek.Ad);
@@ -42,7 +47,7 @@ public partial class UrunDuzenleForm : TemelForm
         txtAd.Text = _urun.Ad;
         cmbBirim.Text = _urun.Birim;
         spnFiyat.Value = _urun.ListeFiyati;
-        spnAlis.Value = Math.Round(_urun.AlisFiyati, 2);
+        if (_maliyetGorur) spnAlis.Value = Math.Round(_urun.AlisFiyati, 2);
         spnAlis.ToolTip = "Ürünün ortalama alış fiyatı, KDV hariç. Stok girişinde alış fiyatı yazılınca kendiliğinden güncellenir.";
         spnKritik.Value = _urun.KritikStok;
         txtStok.Text = YeniMi ? "" : $"{_urun.StokMiktari:N0} {_urun.Birim}";
@@ -72,7 +77,7 @@ public partial class UrunDuzenleForm : TemelForm
         try
         {
             // Alış fiyatı sadece kullanıcı değiştirdiyse gönderilir; pencere açıkken yapılan stok girişinin ortalaması ezilmesin.
-            decimal? alis = YeniMi || spnAlis.Value != Math.Round(_urun.AlisFiyati, 2) ? spnAlis.Value : null;
+            decimal? alis = !_maliyetGorur ? null : YeniMi || spnAlis.Value != Math.Round(_urun.AlisFiyati, 2) ? spnAlis.Value : null;
             var sonuc = await Servis<UrunServisi>().KaydetAsync(_urun, alis);
             if (!sonuc.Basarili)
             {

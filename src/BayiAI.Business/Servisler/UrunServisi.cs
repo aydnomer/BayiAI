@@ -47,9 +47,15 @@ public class UrunServisi : ServisBase
     // alisFiyati: Ürünün maliyeti (KDV hariç). Yeni üründe ZORUNLU: Maliyeti bilinmeyen ürünün kârı hesaplanamaz.
     // Güncellemede null ise dokunulmaz (stok girişleri ortalamayı arada değiştirmiş olabilir); ama kayıtlı maliyet de yoksa istenir.
     // Pasif ürün satılamadığı için ondan istenmez.
+    // Maliyeti yalnızca KarGoruntule yetkisi olan (yönetici) görür ve girer; bu yüzden yeni ürünü de o ekler.
+    // Depo mevcut ürünün diğer bilgilerini düzenleyebilir; ondan maliyet istenmez.
     public async Task<IslemSonucu<Urun>> KaydetAsync(Urun urun, decimal? alisFiyati = null)
     {
         if (YetkiHatasi(Yetki.UrunDuzenle) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
+
+        bool maliyetYetkisi = Oturum.YetkiVarMi(Yetki.KarGoruntule);
+        if (!maliyetYetkisi && urun.Id == 0) return IslemSonucu<Urun>.Hata("Yeni ürünü maliyetiyle birlikte sadece yönetici ekleyebilir.");
+        if (!maliyetYetkisi && alisFiyati is not null) return IslemSonucu<Urun>.Hata(MaliyetYetkiMesaji);
 
         // Ürün kodunu büyük harfe çevir: "su-05" → "SU-05". InvariantCulture: Türkçe i/İ sorununu önler.
         urun.UrunKodu = urun.UrunKodu.Trim().ToUpperInvariant();
@@ -65,7 +71,7 @@ public class UrunServisi : ServisBase
 
         int id = urun.Id;
         if (alisFiyati is < 0) hatalar.Add("Alış fiyatı negatif olamaz.");
-        else if (urun.AktifMi && (alisFiyati ?? (id == 0 ? 0 : (await _urunler.GetirAsync(id))?.AlisFiyati)) == 0)
+        else if (maliyetYetkisi && urun.AktifMi && (alisFiyati ?? (id == 0 ? 0 : (await _urunler.GetirAsync(id))?.AlisFiyati)) == 0)
             hatalar.Add("Alış fiyatı (maliyet) girilmeli.");
         if (await _urunler.VarMiAsync(x => x.UrunKodu == urun.UrunKodu && x.Id != id))
             hatalar.Add("Bu ürün kodu kullanılıyor.");
@@ -110,6 +116,8 @@ public class UrunServisi : ServisBase
     public async Task<IslemSonucu<Urun>> StokGirisAsync(int urunId, int miktar, string? aciklama, decimal? alisFiyati = null)
     {
         if (YetkiHatasi(Yetki.StokIslem) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
+
+        if (alisFiyati is not null && !Oturum.YetkiVarMi(Yetki.KarGoruntule)) return IslemSonucu<Urun>.Hata(MaliyetYetkiMesaji);
 
         // "is not int kullaniciId": KullaniciId boşsa (giriş yoksa) hata ver; doluysa değerini kullaniciId'ye al.
         if (Oturum.KullaniciId is not int kullaniciId) return IslemSonucu<Urun>.Hata("Önce giriş yapın.");
@@ -194,6 +202,8 @@ public class UrunServisi : ServisBase
         string farkMetni = fark > 0 ? $"+{fark}" : fark.ToString();
         return IslemSonucu<Urun>.Basari(urun, $"Sayım kaydedildi. Fark: {farkMetni} {urun.Birim}. Yeni stok: {urun.StokMiktari}.");
     }
+
+    private const string MaliyetYetkiMesaji = "Alış fiyatını sadece yönetici girebilir.";
 
     private static string Ozet(Urun u) =>
         $"{u.UrunKodu} | {u.Ad} | {u.ListeFiyati:N2} TL | Alış {u.AlisFiyati:N2} TL | KDV %{u.KdvOrani} | Kritik {u.KritikStok} | {(u.AktifMi ? "Aktif" : "Pasif")}";

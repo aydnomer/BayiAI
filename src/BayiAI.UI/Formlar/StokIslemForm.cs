@@ -1,5 +1,7 @@
-﻿using BayiAI.Business.Servisler;
+﻿using BayiAI.Business.Guvenlik;
+using BayiAI.Business.Servisler;
 using BayiAI.Core.Entities;
+using BayiAI.Core.Enums;
 using BayiAI.UI.Altyapi;
 
 namespace BayiAI.UI.Formlar;
@@ -13,12 +15,15 @@ public partial class StokIslemForm : TemelForm
 {
     private readonly Urun _urun;
     private readonly StokIslemTuru _tur;
+    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici görür
 
     public StokIslemForm(Urun urun, StokIslemTuru tur)
     {
         InitializeComponent();
         _urun = urun;
         _tur = tur;
+        _maliyetGorur = Servis<OturumBilgisi>().YetkiVarMi(Yetki.KarGoruntule);
+        if (!_maliyetGorur) Gorunum.SatiriGizle(this, lblAlis, spnAlis, txtAciklama);
 
         lblUrun.Text = $"{urun.UrunKodu} - {urun.Ad}";
         lblMevcut.Text = $"Sistemdeki stok: {urun.StokMiktari:N0} {urun.Birim}";
@@ -34,7 +39,7 @@ public partial class StokIslemForm : TemelForm
             spnMiktar.Value = 1;
             txtAciklama.Properties.NullValuePrompt = "Örnek: Fatura no, tedarikçi adı";
             // Son ortalama önerilir. 0 bırakılırsa ürünün maliyeti değişmez.
-            spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
+            if (_maliyetGorur) spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
             spnAlis.ToolTip = "Gelen malın birim alış fiyatı, KDV hariç. Ortalama maliyet buna göre yeniden hesaplanır.";
         }
         else
@@ -45,7 +50,7 @@ public partial class StokIslemForm : TemelForm
             spnMiktar.Value = urun.StokMiktari;
             // Sayım maliyeti değiştirmez; ortalama alış fiyatı sadece bilgi olarak görünür.
             lblAlis.Text = "Ortalama alış (TL)";
-            spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
+            if (_maliyetGorur) spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
             spnAlis.Properties.ReadOnly = true;
             spnAlis.TabStop = false;
             txtAciklama.Properties.NullValuePrompt = "Örnek: Kırık şişe, yıl sonu sayımı";
@@ -54,7 +59,7 @@ public partial class StokIslemForm : TemelForm
 
     // Yazılan alış fiyatı; 0 ise null (bilinmiyor). Önerilen değere dokunulmadıysa yuvarlanmamış ortalama gönderilir, ortalama kaymaz.
     private decimal? AlisFiyati() =>
-        spnAlis.Value == Math.Round(_urun.AlisFiyati, 2) ? (_urun.AlisFiyati > 0 ? _urun.AlisFiyati : null) : spnAlis.Value > 0 ? spnAlis.Value : null;
+        !_maliyetGorur ? null : spnAlis.Value == Math.Round(_urun.AlisFiyati, 2) ? (_urun.AlisFiyati > 0 ? _urun.AlisFiyati : null) : spnAlis.Value > 0 ? spnAlis.Value : null;
 
     private async void btnKaydet_Click(object sender, EventArgs e)
     {

@@ -39,10 +39,13 @@ public partial class UrunListeKontrol : TemelKontrol
     // kalan butonlar boşluk kalmasın diye sola kayar.
     private void YetkileriUygula()
     {
-        btnYeni.Visible = btnDuzenle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
+        btnDuzenle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
+        // Yeni ürün maliyetiyle girilir; maliyeti sadece yönetici gördüğü için ürünü de o ekler.
+        bool urunEkleyebilir = Oturum.YetkiVarMi(Yetki.UrunDuzenle) && Oturum.YetkiVarMi(Yetki.KarGoruntule);
+        btnYeni.Visible = urunEkleyebilir;
         btnStokGiris.Visible = btnSayim.Visible = Oturum.YetkiVarMi(Yetki.StokIslem);
 
-        _btnExcelYukle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
+        _btnExcelYukle.Visible = urunEkleyebilir;
         _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
 
         // Üst çubuk: Sığmayan düğme alt satıra geçer (yüksek ekran ölçeğinde sağdan taşmasın). Gizli düğmeler yer kaplamaz.
@@ -60,8 +63,8 @@ public partial class UrunListeKontrol : TemelKontrol
         Kolon(nameof(UrunSatiri.KategoriAdi), "Kategori", 150);
         Kolon(nameof(UrunSatiri.Birim), "Birim", 60);
         Kolon(nameof(UrunSatiri.ListeFiyati), "Liste Fiyatı (TL)", 110, "N2");
-        // Alış fiyatını stok girenler ve kâr görme yetkisi olanlar görür; satış personeli görmez.
-        if (Oturum.YetkiVarMi(Yetki.KarGoruntule) || Oturum.YetkiVarMi(Yetki.StokIslem))
+        // Alış fiyatını sadece yönetici görür.
+        if (Oturum.YetkiVarMi(Yetki.KarGoruntule))
             Kolon(nameof(UrunSatiri.AlisFiyati), "Alış Fiyatı (TL)", 110, "N2");
         Kolon(nameof(UrunSatiri.KdvOrani), "KDV %", 60, "N0");
         Kolon(nameof(UrunSatiri.StokMiktari), "Stok", 70, "N0");

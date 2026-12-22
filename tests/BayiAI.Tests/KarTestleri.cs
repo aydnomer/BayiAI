@@ -23,7 +23,7 @@ public class KarTestleri
         _siparisler = new SahteSiparisRepository(_bayiler);
         _su = TestYardimci.IdVer(new Urun { UrunKodu = "SU-05", Ad = "Su 5 L", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, 1);
         _kar = new KarServisi(_siparisler, _bayiler, _masraflar, _oturum, _saat);
-        GirisYap(KullaniciRolu.Muhasebe);
+        GirisYap(KullaniciRolu.Admin);
     }
 
     private void GirisYap(KullaniciRolu rol) =>
@@ -141,6 +141,7 @@ public class KarTestleri
     [Theory]
     [InlineData(KullaniciRolu.Satis)]
     [InlineData(KullaniciRolu.Depo)]
+    [InlineData(KullaniciRolu.Muhasebe)]
     public async Task Rapor_YetkisizRolGoremez(KullaniciRolu rol)
     {
         GirisYap(rol);
@@ -171,6 +172,30 @@ public class KarTestleri
         Assert.False((await servis.KaydetAsync(eski)).Basarili);
         eski.AktifMi = false;
         Assert.True((await servis.KaydetAsync(eski)).Basarili);
+    }
+
+    // Maliyeti sadece yönetici görür ve girer: Depo yeni ürün açamaz, alış fiyatı yazamaz; diğer bilgileri düzenleyip stok girebilir.
+    [Fact]
+    public async Task Depo_MaliyetGiremez_AmaStokGirebilir()
+    {
+        GirisYap(KullaniciRolu.Depo);
+        var urunler = new SahteRepository<Urun>();
+        urunler.Kayitlar.Add(_su);
+        _su.AlisFiyatiBelirle(60);
+        var servis = new UrunServisi(urunler, new SahteRepository<StokHareket>(),
+                                     new IslemLogServisi(new SahteRepository<IslemLog>(), _oturum, _saat), _oturum, _saat);
+        Urun Kart(int id) => TestYardimci.IdVer(new Urun { UrunKodu = $"K-{id}", Ad = "Su", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, id);
+
+        Assert.False((await servis.KaydetAsync(Kart(0))).Basarili);
+        Assert.False((await servis.KaydetAsync(Kart(1), 10)).Basarili);
+        Assert.False((await servis.StokGirisAsync(1, 5, null, 10)).Basarili);
+        Assert.Equal((60m, 0), (_su.AlisFiyati, _su.StokMiktari));
+
+        Assert.True((await servis.KaydetAsync(Kart(1))).Basarili);
+        var giris = await servis.StokGirisAsync(1, 5, null);
+        Assert.True(giris.Basarili);
+        Assert.DoesNotContain("alış", giris.Mesaj);
+        Assert.Equal((60m, 5), (_su.AlisFiyati, _su.StokMiktari));
     }
 
     // Kart kaydederken alış fiyatı verilmezse (null) stok girişiyle oluşan ortalama korunur.

@@ -107,7 +107,7 @@ public class UrunServisiTestleri
             UrunKodu = "su-05", Ad = "Su 5 Litre", ListeFiyati = 55, KdvOrani = 10, KategoriId = 1
         }, 1);
 
-        var sonuc = await _servis.KaydetAsync(ekrandaki, 40);
+        var sonuc = await _servis.KaydetAsync(ekrandaki);
 
         Assert.True(sonuc.Basarili, sonuc.Mesaj);
         Assert.Equal("Su 5 Litre", _urun.Ad);          // Kart bilgisi güncellendi

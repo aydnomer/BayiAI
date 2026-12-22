@@ -95,6 +95,8 @@ public class TopluYuklemeServisi : ServisBase
     public async Task<IslemSonucu<TopluYuklemeSonucu>> UrunleriYukleAsync(List<Dictionary<string, string>> satirlar)
     {
         if (YetkiHatasi(Yetki.UrunDuzenle) is string hata) return IslemSonucu<TopluYuklemeSonucu>.Hata(hata);
+        // Dosyada alış fiyatları var; onları sadece yönetici görür ve girer.
+        if (YetkiHatasi(Yetki.KarGoruntule) is string maliyetHatasi) return IslemSonucu<TopluYuklemeSonucu>.Hata(maliyetHatasi);
         if (satirlar.Count == 0) return IslemSonucu<TopluYuklemeSonucu>.Hata("Dosyada yüklenecek satır yok.");
 
         // Kategori adı → Id. Aynı adda iki kategori varsa (farklı üst kategoride) ilki alınır.
