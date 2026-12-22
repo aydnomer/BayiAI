@@ -21,6 +21,10 @@ public class OllamaServisi : IYapayZekaServisi
     private readonly string _adres;
     private readonly string _model;
 
+    // keep_alive: Model son sorudan sonra bellekte ne kadar beklesin? Ollama'nın varsayılanı 5 dakikadır;
+    // süre dolunca model bellekten atılır ve sonraki soru modelin yeniden yüklenmesini (1 dakikayı bulabilir) bekler.
+    public const string BellekteKalmaSuresi = "2h";
+
     // http: Zaman aşımı dışarıda ayarlanır (yerel model yavaş olabilir: ~90 sn önerilir).
     public OllamaServisi(HttpClient http, string? adres = null, string? model = null)
     {
@@ -42,6 +46,7 @@ public class OllamaServisi : IYapayZekaServisi
         {
             model = _model,
             stream = false,
+            keep_alive = BellekteKalmaSuresi,
             messages = new[]
             {
                 new { role = "system", content = sistemTalimati },
@@ -86,6 +91,23 @@ public class OllamaServisi : IYapayZekaServisi
             if (string.IsNullOrWhiteSpace(metin))
                 throw new InvalidOperationException("Yerel yapay zeka boş cevap döndürdü.");
             return metin.Trim();
+        }
+    }
+
+    // ISITMA: Modeli soru sormadan belleğe yükler (Ollama, mesajsız istekte sadece modeli yükler).
+    // Program açılırken arka planda çağrılır; böylece ilk soru modelin yüklenmesini beklemez.
+    // Sadece hızlandırma içindir: Ollama kapalıysa veya hata olursa sessizce false döner, program etkilenmez.
+    public async Task<bool> IsitAsync(CancellationToken iptal = default)
+    {
+        try
+        {
+            var govde = new { model = _model, keep_alive = BellekteKalmaSuresi };
+            using var cevap = await _http.PostAsync($"{_adres}/api/generate", JsonContent.Create(govde), iptal);
+            return cevap.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return false;
         }
     }
 

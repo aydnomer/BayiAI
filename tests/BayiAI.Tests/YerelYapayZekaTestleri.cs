@@ -71,6 +71,25 @@ public class YerelYapayZekaTestleri
     }
 
     [Fact]
+    public async Task Ollama_Isitma_ModeliBellekteTutmayiIster()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.OK, "{}");
+        var ollama = new OllamaServisi(new HttpClient(gonderici));
+
+        Assert.True(await ollama.IsitAsync());
+        Assert.Equal("http://localhost:11434/api/generate", gonderici.SonIstek!.RequestUri!.ToString());
+        Assert.Contains("keep_alive", gonderici.SonGovde);
+    }
+
+    [Fact]
+    public async Task Ollama_Kapaliysa_IsitmaHataFirlatmaz()
+    {
+        var ollama = new OllamaServisi(new HttpClient(new IslevliGonderici(() => throw new HttpRequestException("kapalı"))));
+
+        Assert.False(await ollama.IsitAsync());
+    }
+
+    [Fact]
     public async Task Ollama_SesiYaziyaCeviremez()
     {
         var ollama = new OllamaServisi(new HttpClient(new SahteHttpGonderici(HttpStatusCode.OK, OllamaCevabi)));

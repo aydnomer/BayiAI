@@ -39,11 +39,14 @@ public static class ServisKurulumu
             .Select(c => c.Value ?? "")
             .Where(m => !string.IsNullOrWhiteSpace(m))
             .ToList();
-        s.AddSingleton<IYapayZekaServisi>(_ =>
+        s.AddSingleton<IYapayZekaServisi>(saglayici =>
         {
             // Yerel model daha yavaş olabilir: Zaman aşımı 90 sn.
             var ollama = new OllamaServisi(new HttpClient { Timeout = TimeSpan.FromSeconds(90) },
                                            ayarlar["YapayZeka:Ollama:Adres"], ayarlar["YapayZeka:Ollama:Model"]);
+            // Yerel modeli arka planda belleğe yükle; ilk soruda beklenmesin. Sonucu beklemiyoruz (_ =),
+            // Ollama kapalıysa sessizce geçilir.
+            _ = Task.Run(() => ollama.IsitAsync());
             if (string.Equals(ayarlar["YapayZeka:Saglayici"], "Ollama", StringComparison.OrdinalIgnoreCase))
                 return ollama;
 

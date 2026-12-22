@@ -60,6 +60,9 @@ internal static class Program
         // 3) Veritabanı çalışıyor mu? Şifresiz örnek kullanıcılar varsa geçici şifre ver.
         if (!VeritabaniHazirlik.Calistir(Servisler)) return;
 
+        // Yapay zeka servisini şimdiden oluştur: Yerel model (Ollama) arka planda belleğe yüklenmeye başlar.
+        Servisler.GetRequiredService<BayiAI.Core.Interfaces.IYapayZekaServisi>();
+
         // 4) Giriş → Ana ekran döngüsü. Kullanıcı "Çıkış Yap" derse tekrar giriş ekranı açılır.
         while (true)
         {
