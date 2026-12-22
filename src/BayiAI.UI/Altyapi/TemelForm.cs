@@ -26,6 +26,14 @@ public class TemelForm : XtraForm
         if (!DesignMode) Gorunum.Guzellestir(this);
     }
 
+    // Programın simgesi (.exe'ye gömülü BayiAI.ico): Pencere başlığında ve görev çubuğunda görünür.
+    private static readonly Icon? _simge = Environment.ProcessPath is string yol ? Icon.ExtractAssociatedIcon(yol) : null;
+
+    public TemelForm()
+    {
+        if (_simge != null) IconOptions.Icon = _simge;
+    }
+
     // Kullanımı: var giris = Servis<GirisServisi>();
     // Kapsam ilk istekte açılır (lazy). Visual Studio tasarım ekranında servis istenmediği için tasarımcı sorunsuz açılır.
     protected T Servis<T>() where T : notnull

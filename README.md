@@ -74,6 +74,16 @@ Gerekenler: Windows, Visual Studio 2026 (.NET masaüstü geliştirme iş yükü,
 2. `src/BayiAI.UI/appsettings.example.json` dosyasını aynı klasöre `appsettings.json` adıyla kopyalayın. `ApiAnahtari` alanına kendi Gemini anahtarınızı yazın (Google AI Studio'dan alınır). Anahtar olmadan da yapay zeka dışındaki her şey çalışır.
 3. `BayiAI.UI` projesini başlangıç projesi yapıp çalıştırın. Veritabanı ilk açılışta kendiliğinden kurulur, sonraki sürümlerdeki değişiklikler de açılışta uygulanır.
 
+### Masaüstüne kurma
+
+Programı Visual Studio olmadan, masaüstü kısayolundan açmak için depo klasöründe:
+
+```
+powershell -ExecutionPolicy Bypass -File masaustune-kur.ps1
+```
+
+Kod değiştikten sonra aynı komut kurulu programı günceller. Kurulu klasörde `appsettings.json` (API anahtarı) bulunur, bu klasörü kimseyle paylaşmayın.
+
 ### İlk giriş
 
 İlk açılışta `admin` kullanıcısı oluşturulur. Geçici şifre `Bayi2026`; ilk girişte yeni şifre belirlemeniz istenir.
@@ -104,7 +114,7 @@ Yalnızca yerel modeli kullanmak için `appsettings.json` içinde `Saglayici` de
 dotnet test tests/BayiAI.Tests
 ```
 
-324 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
+325 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
 
 > `appsettings.json` dosyası `.gitignore` içindedir. Bağlantı dizesi ve API anahtarı depoya yüklenmez.
 
