@@ -16,12 +16,14 @@ public partial class UrunDuzenleForm : TemelForm
 
     private readonly Urun _urun;
     private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici ve muhasebe görür
+    private readonly bool _sadeceAlis;     // Muhasebe: kartta yalnızca alış fiyatını değiştirebilir
 
     public UrunDuzenleForm(Urun urun, IReadOnlyList<KategoriSecenek> kategoriler)
     {
         InitializeComponent();
         _urun = urun;
         _maliyetGorur = Servis<OturumBilgisi>().YetkiVarMi(Yetki.KarGoruntule);
+        _sadeceAlis = _maliyetGorur && !Servis<OturumBilgisi>().YetkiVarMi(Yetki.UrunDuzenle);
         if (!_maliyetGorur) Gorunum.SatiriGizle(this, lblAlis, spnAlis, cmbKdv);
 
         lkpKategori.Properties.DataSource = kategoriler;
@@ -35,6 +37,20 @@ public partial class UrunDuzenleForm : TemelForm
             cmbKdv.Properties.Items.Add(oran);
 
         AlanlariDoldur(kategoriler);
+        if (_sadeceAlis) DigerAlanlariKilitle();
+    }
+
+    // Alış fiyatı dışındaki alanlar okunur ama değiştirilemez; imleç doğrudan alış fiyatında açılır.
+    private void DigerAlanlariKilitle()
+    {
+        Text = $"Alış Fiyatı - {_urun.Ad}";
+        foreach (var alan in new DevExpress.XtraEditors.BaseEdit[] { txtKod, txtAd, lkpKategori, cmbBirim, spnFiyat, cmbKdv, spnKritik, chkAktif })
+        {
+            alan.Properties.ReadOnly = true;
+            alan.TabStop = false;
+            if (alan != chkAktif) alan.BackColor = txtStok.BackColor;
+        }
+        ActiveControl = spnAlis;
     }
 
     private bool YeniMi => _urun.Id == 0;
@@ -63,6 +79,8 @@ public partial class UrunDuzenleForm : TemelForm
 
     private async void btnKaydet_Click(object sender, EventArgs e)
     {
+        if (_sadeceAlis) { await AlisFiyatiKaydetAsync(); return; }
+
         // Ekrandaki değerleri ürün nesnesine aktar. Kontrollerin hepsi UrunServisi'nde.
         _urun.UrunKodu = txtKod.Text;
         _urun.Ad = txtAd.Text;
@@ -89,6 +107,36 @@ public partial class UrunDuzenleForm : TemelForm
         catch (Exception ex)
         {
             Hata("Ürün kaydedilemedi:\n" + ex.GetBaseException().Message);
+        }
+        finally
+        {
+            if (!IsDisposed) btnKaydet.Enabled = true;
+        }
+    }
+
+    private async Task AlisFiyatiKaydetAsync()
+    {
+        // Değişiklik yoksa kaydetme: Yuvarlanmış değer gerçek ortalamanın üzerine yazılmasın.
+        if (spnAlis.Value > 0 && spnAlis.Value == Math.Round(_urun.AlisFiyati, 2))
+        {
+            DialogResult = DialogResult.Cancel;
+            return;
+        }
+
+        btnKaydet.Enabled = false;
+        try
+        {
+            var sonuc = await Servis<UrunServisi>().AlisFiyatiKaydetAsync(_urun.Id, spnAlis.Value);
+            if (!sonuc.Basarili)
+            {
+                Hata(sonuc.Mesaj);
+                return;
+            }
+            DialogResult = DialogResult.OK;
+        }
+        catch (Exception ex)
+        {
+            Hata("Alış fiyatı kaydedilemedi:\n" + ex.GetBaseException().Message);
         }
         finally
         {

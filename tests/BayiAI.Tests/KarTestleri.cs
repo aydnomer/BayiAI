@@ -173,7 +173,31 @@ public class KarTestleri
         Assert.True((await servis.KaydetAsync(eski)).Basarili);
     }
 
-    // Muhasebe kârı görür ama ürün ekleyip alış fiyatı giremez.
+    // Muhasebe mevcut ürünün alış fiyatını girer; kartın kalanını değiştiremez. Satış ve Depo giremez.
+    [Fact]
+    public async Task AlisFiyatiKaydet_MuhasebeGirer_DigerleriGiremez()
+    {
+        var urunler = new SahteRepository<Urun>();
+        urunler.Kayitlar.Add(_su);
+        var servis = new UrunServisi(urunler, new SahteRepository<StokHareket>(),
+                                     new IslemLogServisi(new SahteRepository<IslemLog>(), _oturum, _saat), _oturum, _saat);
+
+        foreach (var rol in new[] { KullaniciRolu.Satis, KullaniciRolu.Depo })
+        {
+            GirisYap(rol);
+            Assert.False((await servis.AlisFiyatiKaydetAsync(1, 60)).Basarili);
+        }
+        Assert.Equal(0m, _su.AlisFiyati);
+
+        GirisYap(KullaniciRolu.Muhasebe);
+        Assert.False((await servis.AlisFiyatiKaydetAsync(1, 0)).Basarili);
+        Assert.False((await servis.AlisFiyatiKaydetAsync(99, 60)).Basarili);
+        Assert.True((await servis.AlisFiyatiKaydetAsync(1, 60)).Basarili);
+        Assert.Equal((60m, 100m), (_su.AlisFiyati, _su.ListeFiyati));
+        Assert.False((await servis.KaydetAsync(_su, 70)).Basarili);
+    }
+
+    // Muhasebe kârı görür ama ürün ekleyemez ve stok giremez.
     [Fact]
     public async Task Muhasebe_KariGorur_AmaUrunEkleyemez()
     {
@@ -186,7 +210,7 @@ public class KarTestleri
         Assert.False(_oturum.YetkiVarMi(Yetki.StokIslem));
     }
 
-    // Alış fiyatını sadece yönetici girer: Depo yeni ürün açamaz, alış fiyatı yazamaz; diğer bilgileri düzenleyip stok girebilir.
+    // Depo maliyet giremez: Depo yeni ürün açamaz, alış fiyatı yazamaz; diğer bilgileri düzenleyip stok girebilir.
     [Fact]
     public async Task Depo_MaliyetGiremez_AmaStokGirebilir()
     {

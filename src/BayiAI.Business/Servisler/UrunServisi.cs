@@ -47,7 +47,8 @@ public class UrunServisi : ServisBase
     // alisFiyati: Ürünün maliyeti (KDV hariç). Yeni üründe ZORUNLU: Maliyeti bilinmeyen ürünün kârı hesaplanamaz.
     // Güncellemede null ise dokunulmaz (stok girişleri ortalamayı arada değiştirmiş olabilir); ama kayıtlı maliyet de yoksa istenir.
     // Pasif ürün satılamadığı için ondan istenmez.
-    // Maliyeti KarGoruntule yetkisi olanlar görür. Girmek için UrunDuzenle de gerekir; ikisi birden sadece yöneticide var, yeni ürünü o ekler.
+    // Maliyeti KarGoruntule yetkisi olanlar görür. Yeni ürün için UrunDuzenle de gerekir; ikisi birden sadece yöneticide var.
+    // Muhasebe mevcut ürünün alış fiyatını AlisFiyatiKaydetAsync ile girer.
     // Depo mevcut ürünün diğer bilgilerini düzenleyebilir; ondan maliyet istenmez.
     public async Task<IslemSonucu<Urun>> KaydetAsync(Urun urun, decimal? alisFiyati = null)
     {
@@ -109,6 +110,23 @@ public class UrunServisi : ServisBase
         await _urunler.KaydetAsync();
         await _log.YazAsync("Urun", id, "Guncelle", eskiOzet, Ozet(kayit));
         return IslemSonucu<Urun>.Basari(kayit, "Ürün güncellendi.");
+    }
+
+    // Mevcut ürünün sadece alış fiyatını değiştirir. Muhasebe ürün kartının diğer bilgilerini değiştiremez, maliyeti buradan girer.
+    public async Task<IslemSonucu<Urun>> AlisFiyatiKaydetAsync(int urunId, decimal alisFiyati)
+    {
+        if (!Oturum.YetkiVarMi(Yetki.KarGoruntule)) return IslemSonucu<Urun>.Hata(MaliyetYetkiMesaji);
+        if (alisFiyati <= 0) return IslemSonucu<Urun>.Hata("Alış fiyatı sıfırdan büyük olmalı.");
+
+        var kayit = await _urunler.BulAsync(x => x.Id == urunId);
+        if (kayit is null) return IslemSonucu<Urun>.Hata("Ürün bulunamadı.");
+
+        string eskiOzet = Ozet(kayit);
+        kayit.AlisFiyatiBelirle(alisFiyati);
+        _urunler.Guncelle(kayit);
+        await _urunler.KaydetAsync();
+        await _log.YazAsync("Urun", urunId, "Guncelle", eskiOzet, Ozet(kayit));
+        return IslemSonucu<Urun>.Basari(kayit, "Alış fiyatı kaydedildi.");
     }
 
     // Mal kabulü: Depoya ürün geldi. Stok artar ve StokHareket tablosuna "Giriş" kaydı düşülür.
@@ -203,7 +221,7 @@ public class UrunServisi : ServisBase
         return IslemSonucu<Urun>.Basari(urun, $"Sayım kaydedildi. Fark: {farkMetni} {urun.Birim}. Yeni stok: {urun.StokMiktari}.");
     }
 
-    private const string MaliyetYetkiMesaji = "Alış fiyatını sadece yönetici girebilir.";
+    private const string MaliyetYetkiMesaji = "Alış fiyatını sadece yönetici ve muhasebe girebilir.";
 
     private static string Ozet(Urun u) =>
         $"{u.UrunKodu} | {u.Ad} | {u.ListeFiyati:N2} TL | Alış {u.AlisFiyati:N2} TL | KDV %{u.KdvOrani} | Kritik {u.KritikStok} | {(u.AktifMi ? "Aktif" : "Pasif")}";

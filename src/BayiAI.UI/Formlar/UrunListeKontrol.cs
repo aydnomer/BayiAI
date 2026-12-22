@@ -39,7 +39,13 @@ public partial class UrunListeKontrol : TemelKontrol
     // kalan butonlar boşluk kalmasın diye sola kayar.
     private void YetkileriUygula()
     {
-        btnDuzenle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
+        // Muhasebe kartı açar ama sadece alış fiyatını değiştirebilir; düğmenin adı da bunu söyler.
+        btnDuzenle.Visible = KartAcabilir;
+        if (!Oturum.YetkiVarMi(Yetki.UrunDuzenle))
+        {
+            btnDuzenle.Text = "Alış Fiyatı Gir";
+            btnDuzenle.Width = LogicalToDeviceUnits(130);
+        }
         // Yeni ürün maliyetiyle girilir; hem ürün düzenleme hem maliyet yetkisi yöneticide olduğu için ürünü o ekler.
         bool urunEkleyebilir = Oturum.YetkiVarMi(Yetki.UrunDuzenle) && Oturum.YetkiVarMi(Yetki.KarGoruntule);
         btnYeni.Visible = urunEkleyebilir;
@@ -54,6 +60,8 @@ public partial class UrunListeKontrol : TemelKontrol
         lblBaslik.Appearance.Options.UseForeColor = true;
         lblBaslik.Padding = new Padding(0, 6, 16, 0);
     }
+
+    private bool KartAcabilir => Oturum.YetkiVarMi(Yetki.UrunDuzenle) || Oturum.YetkiVarMi(Yetki.KarGoruntule);
 
     private void KolonlariOlustur()
     {
