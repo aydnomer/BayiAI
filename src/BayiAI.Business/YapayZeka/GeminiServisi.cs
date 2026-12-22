@@ -234,7 +234,9 @@ public class GeminiServisi : IYapayZekaServisi
         return (cevap.StatusCode, json);
     }
 
-    // Cevaptaki metni çıkar: candidates[0].content.parts[0].text
+    // Cevaptaki metni çıkar: candidates[0].content.parts[*].text
+    // Gemini uzun cevabı birden fazla parçaya bölebilir; hepsini birleştiriyoruz (yoksa cevap yarıda kesilir).
+    // "thought": true olan parçalar modelin düşünme notudur, kullanıcıya gösterilmez.
     // JsonNode: JSON'u sınıf yazmadan, ağaç gibi gezmemizi sağlar. ?. → Bir parça yoksa hata verme, null dön.
     // "as JsonArray" + FirstOrDefault: Liste boşsa [0] gibi hata fırlatmaz, null döner.
     private static string CevaptanMetniAl(string json)
@@ -243,8 +245,9 @@ public class GeminiServisi : IYapayZekaServisi
         try
         {
             var aday = (JsonNode.Parse(json)?["candidates"] as JsonArray)?.FirstOrDefault();
-            var parca = (aday?["content"]?["parts"] as JsonArray)?.FirstOrDefault();
-            metin = parca?["text"]?.GetValue<string>();
+            var parcalar = aday?["content"]?["parts"] as JsonArray;
+            metin = string.Concat((parcalar ?? []).Where(p => p?["thought"]?.GetValue<bool>() != true)
+                                                  .Select(p => p?["text"]?.GetValue<string>()));
         }
         catch (System.Text.Json.JsonException)
         {

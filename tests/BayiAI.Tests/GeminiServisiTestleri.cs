@@ -126,6 +126,16 @@ public class GeminiServisiTestleri
     }
 
     [Fact]
+    public async Task CevapParcalaraBolunmusse_HepsiBirlestirilir_DusunmeNotuAtlanir()
+    {
+        var gonderici = new SahteHttpGonderici(HttpStatusCode.OK,
+            """{"candidates":[{"content":{"parts":[{"text":"düşünüyorum","thought":true},{"text":"Bay"},{"text":"inin borcu yok."}]}}]}""");
+        var gemini = new GeminiServisi(new HttpClient(gonderici), "test-anahtar");
+
+        Assert.Equal("Bayinin borcu yok.", await gemini.SorAsync("t", "m"));
+    }
+
+    [Fact]
     public async Task BosCevapGelirse_HataVerir()
     {
         var gonderici = new SahteHttpGonderici(HttpStatusCode.OK, """{"candidates":[]}""");
