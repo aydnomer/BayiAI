@@ -13,6 +13,7 @@ namespace BayiAI.Business.Servisler;
 //  2) Bir siparişe yalnızca bir fatura kesilir.
 //  3) Fatura kesilince bayinin cari hesabına fatura tutarı kadar BORÇ yazılır.
 //  4) Vade günü firma ayarlarından gelir; ayar yoksa 30 gün.
+//  5) İptal edilen faturanın cari borcu da silinir; sipariş yeniden faturalanabilir.
 // Fatura listesindeki bir satır (ekran için). GecikmeGun: Vadesi geçmişse kaç gün geçti (yoksa 0).
 public record FaturaListeSatiri(int Id, string FaturaNo, DateTime FaturaTarihi, DateTime VadeTarihi, int BayiId, string Bayi,
                                 string SiparisNo, decimal AraToplam, decimal KdvTutari, decimal GenelToplam, int GecikmeGun);
@@ -98,6 +99,27 @@ public class FaturaServisi : ServisBase
         await _log.YazAsync("Fatura", fatura.Id, "Ekle", yeniDeger: Ozet(fatura));
 
         return IslemSonucu<Fatura>.Basari(fatura, $"{fatura.FaturaNo} kesildi. Tutar: {fatura.GenelToplam:N2} TL, vade: {fatura.VadeTarihi:dd.MM.yyyy}.");
+    }
+
+    // Faturayı iptal eder. Kayıt veritabanından gerçekten silinmez (soft delete), işlem loguna yazılır.
+    // Faturanın cariye yazdığı borç da aynı anda kalkar; sipariş tekrar "faturasız" olur ve yeniden fatura kesilebilir.
+    public async Task<IslemSonucu<Fatura>> IptalEtAsync(int faturaId)
+    {
+        if (YetkiHatasi(Yetki.Fatura) is string yetkiHatasi) return IslemSonucu<Fatura>.Hata(yetkiHatasi);
+
+        var fatura = await _faturalar.GetirAsync(faturaId);
+        if (fatura is null) return IslemSonucu<Fatura>.Hata("Fatura bulunamadı veya daha önce iptal edilmiş.");
+
+        var hareketIdleri = (await _cariHareketler.ListeleAsync(x => x.FaturaId == faturaId)).Select(x => x.Id).ToList();
+        foreach (int id in hareketIdleri)
+            if (await _cariHareketler.GetirAsync(id) is CariHareket hareket) _cariHareketler.Sil(hareket);
+
+        _faturalar.Sil(fatura);
+        await _faturalar.KaydetAsync();   // Fatura ve cari hareket birlikte kapanır.
+        await _log.YazAsync("Fatura", fatura.Id, "Iptal", eskiDeger: Ozet(fatura));
+
+        decimal bakiye = (await _cariHareketler.ListeleAsync(x => x.BayiId == fatura.BayiId)).Sum(x => x.Borc - x.Alacak);
+        return IslemSonucu<Fatura>.Basari(fatura, $"{fatura.FaturaNo} iptal edildi. Bayinin güncel bakiyesi: {bakiye:N2} TL.");
     }
 
     // Fatura listesi. bayiId verilirse sadece o bayinin faturaları.

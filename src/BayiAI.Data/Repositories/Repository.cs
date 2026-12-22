@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using BayiAI.Core.Entities;
+using BayiAI.Core.Exceptions;
 using BayiAI.Core.Interfaces;
 // EF Core'un FirstOrDefaultAsync, AnyAsync gibi metotları buradan gelir.
 using Microsoft.EntityFrameworkCore;
@@ -58,5 +59,17 @@ public class Repository<T> : IRepository<T> where T : BaseEntity
     }
 
     // Bekleyen tüm ekleme/güncelleme işlemlerini tek seferde veritabanına yazar.
-    public Task<int> KaydetAsync() => Db.SaveChangesAsync();
+    // Aynı ürünü veya siparişi başka bir kullanıcı bizden önce değiştirdiyse EF bunu Versiyon kolonundan anlar ve
+    // DbUpdateConcurrencyException fırlatır. Kullanıcıya anlaşılır bir mesaja çeviriyoruz.
+    public async Task<int> KaydetAsync()
+    {
+        try
+        {
+            return await Db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new IsKuraliException("Bu kayıt siz işlem yaparken başka bir kullanıcı tarafından değiştirildi. Listeyi yenileyip tekrar deneyin.");
+        }
+    }
 }

@@ -195,4 +195,35 @@ public class FaturaServisiTestleri
         Assert.Equal(200m, kalem.Tutar);
         Assert.Equal(240m, v.GenelToplam);
     }
+
+    [Fact]
+    public async Task FaturaIptali_CariBorcuKaldirir_VeSiparisYenidenFaturalanabilir()
+    {
+        var s = SiparisEkle(SiparisDurumu.SevkEdildi);
+        var fatura = (await _servis.KesAsync(s.Id)).Veri!;
+        // Gerçekte FaturaId'yi kayıt sırasında EF doldurur.
+        _cariHareketler.Kayitlar.Single().FaturaId = fatura.Id;
+
+        var iptal = await _servis.IptalEtAsync(fatura.Id);
+
+        Assert.True(iptal.Basarili, iptal.Mesaj);
+        Assert.Empty(await _faturalar.ListeleAsync());
+        Assert.Empty(await _cariHareketler.ListeleAsync());
+        Assert.False((await _servis.IptalEtAsync(fatura.Id)).Basarili);   // İkinci kez iptal edilemez
+
+        var yeni = await _servis.KesAsync(s.Id);
+        Assert.True(yeni.Basarili, yeni.Mesaj);
+        Assert.Equal("FTR2026000002", yeni.Veri!.FaturaNo);
+    }
+
+    [Fact]
+    public async Task FaturaIptali_YetkisizKullaniciyaKapali()
+    {
+        var s = SiparisEkle(SiparisDurumu.SevkEdildi);
+        var fatura = (await _servis.KesAsync(s.Id)).Veri!;
+        _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Satış", KullaniciAdi = "satis", Rol = KullaniciRolu.Satis }, 2), _saat.GetUtcNow().DateTime);
+
+        Assert.False((await _servis.IptalEtAsync(fatura.Id)).Basarili);
+        Assert.Single(await _faturalar.ListeleAsync());
+    }
 }

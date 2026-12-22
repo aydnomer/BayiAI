@@ -26,6 +26,7 @@ public record KasaHareketSatiri(DateTime Tarih, string Bayi, string OdemeTipi, s
 //  2) Para hangi kasaya / banka hesabına girdi, seçilmeli.
 //  3) Tahsilat bayinin carisine ALACAK olarak yazılır, yani borcunu azaltır.
 //  4) Bayi borcundan fazla öderse kabul edilir; fazlası "avans" olarak eksi bakiyede durur.
+//  5) İptal edilen tahsilatın cari alacağı da kalkar; para kasadan harcandıysa iptal edilemez.
 public class TahsilatServisi : ServisBase
 {
     private readonly IRepository<Tahsilat> _tahsilatlar;
@@ -95,6 +96,35 @@ public class TahsilatServisi : ServisBase
         decimal bakiye = hareketler.Sum(x => x.Borc - x.Alacak);
 
         return IslemSonucu<Tahsilat>.Basari(tahsilat, $"{bayi.Unvan} firmasından {tutar:N2} TL tahsil edildi. Güncel bakiye: {bakiye:N2} TL.");
+    }
+
+    // Yanlış girilen tahsilatı iptal eder. Kayıt soft delete ile işaretlenir, işlem loguna yazılır.
+    // Bayinin borcu ve kasa bakiyesi eski haline döner.
+    public async Task<IslemSonucu<Tahsilat>> IptalEtAsync(int tahsilatId)
+    {
+        if (YetkiHatasi(Yetki.Tahsilat) is string yetkiHatasi) return IslemSonucu<Tahsilat>.Hata(yetkiHatasi);
+
+        var tahsilat = await _tahsilatlar.GetirAsync(tahsilatId);
+        if (tahsilat is null) return IslemSonucu<Tahsilat>.Hata("Tahsilat bulunamadı veya daha önce iptal edilmiş.");
+
+        // Bu para masraf olarak harcandıysa iptal kasayı eksiye düşürür.
+        int hesapId = tahsilat.KasaBankaId;
+        decimal giris = (await _tahsilatlar.ListeleAsync(x => x.KasaBankaId == hesapId)).Sum(x => x.Tutar);
+        decimal cikis = _masraflar is null ? 0 : (await _masraflar.ListeleAsync(x => x.KasaBankaId == hesapId)).Sum(x => x.Tutar);
+        if (giris - cikis - tahsilat.Tutar < 0)
+            return IslemSonucu<Tahsilat>.Hata($"Tahsilat iptal edilemez: Hesapta {giris - cikis:N2} TL var, iptal için {tahsilat.Tutar:N2} TL gerekiyor.");
+
+        var hareketIdleri = (await _cariHareketler.ListeleAsync(x => x.TahsilatId == tahsilatId)).Select(x => x.Id).ToList();
+        foreach (int id in hareketIdleri)
+            if (await _cariHareketler.GetirAsync(id) is CariHareket hareket) _cariHareketler.Sil(hareket);
+
+        _tahsilatlar.Sil(tahsilat);
+        await _tahsilatlar.KaydetAsync();   // Tahsilat ve cari hareket birlikte kapanır.
+        await _log.YazAsync("Tahsilat", tahsilat.Id, "Iptal",
+                            eskiDeger: $"Bayi {tahsilat.BayiId} | {tahsilat.Tutar:N2} TL | {tahsilat.OdemeTipi}");
+
+        decimal bakiye = (await _cariHareketler.ListeleAsync(x => x.BayiId == tahsilat.BayiId)).Sum(x => x.Borc - x.Alacak);
+        return IslemSonucu<Tahsilat>.Basari(tahsilat, $"{tahsilat.Tutar:N2} TL tahsilat iptal edildi. Bayinin güncel bakiyesi: {bakiye:N2} TL.");
     }
 
     // Tahsilat listesi. bayiId verilirse sadece o bayinin, tarih verilirse o aralıktakiler.

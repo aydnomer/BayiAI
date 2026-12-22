@@ -345,7 +345,8 @@ namespace BayiAI.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("SiparisId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
 
                     b.HasIndex("VadeTarihi");
 
@@ -874,6 +875,11 @@ namespace BayiAI.Data.Migrations
                     b.Property<DateTime>("SiparisTarihi")
                         .HasColumnType("datetime2");
 
+                    b.Property<byte[]>("Versiyon")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BayiId");
@@ -1102,6 +1108,11 @@ namespace BayiAI.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("Versiyon")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.HasKey("Id");
 

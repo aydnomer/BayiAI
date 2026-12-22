@@ -20,6 +20,10 @@ public class UrunConfiguration : IEntityTypeConfiguration<Urun>
         b.Property(x => x.KdvOrani).HasPrecision(5, 2);
         b.HasIndex(x => x.UrunKodu).IsUnique();
 
+        // EŞ ZAMANLILIK: rowversion kolonu her UPDATE'te kendiliğinden değişir. Biz okuduktan sonra başka biri
+        // aynı satırı değiştirdiyse kayıt reddedilir; kimse diğerinin değişikliğini farkında olmadan ezmez.
+        b.Property<byte[]>("Versiyon").IsRowVersion();
+
         b.HasOne(x => x.Kategori).WithMany(x => x.Urunler).HasForeignKey(x => x.KategoriId);
     }
 }

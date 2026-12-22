@@ -13,8 +13,10 @@ public class FaturaConfiguration : IEntityTypeConfiguration<Fatura>
         b.HasIndex(x => x.FaturaNo).IsUnique();
         b.HasIndex(x => x.VadeTarihi);
 
-        // Bire-bir: bir siparişin tek faturası olur (EF, SiparisId üzerinde UNIQUE index oluşturur).
+        // Bire-bir: bir siparişin tek geçerli faturası olur (SiparisId üzerinde UNIQUE index).
+        // HasFilter: İptal edilen fatura sayılmaz; böylece sipariş yeniden faturalanabilir.
         b.HasOne(x => x.Siparis).WithOne().HasForeignKey<Fatura>(x => x.SiparisId);
+        b.HasIndex(x => x.SiparisId).IsUnique().HasFilter("[SilindiMi] = 0");
         b.HasOne(x => x.Bayi).WithMany().HasForeignKey(x => x.BayiId);
     }
 }

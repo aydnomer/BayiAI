@@ -17,11 +17,12 @@ public class TahsilatKontrol : TemelKontrol
     private readonly GridControl _grid;
     private readonly GridView _gv;
     private readonly LabelControl _lblToplam, _lblAdet, _lblNakit, _lblBanka;
-    private readonly SimpleButton _btnYeni;
+    private readonly SimpleButton _btnYeni, _btnIptal;
 
     public TahsilatKontrol()
     {
         _btnYeni = Buton("Yeni tahsilat", async (_, _) => await YeniAsync(), 130);
+        _btnIptal = Buton("İptal et", async (_, _) => await IptalEtAsync(), 100);
         var ust = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
         ust.Controls.AddRange(new Control[]
         {
@@ -30,6 +31,7 @@ public class TahsilatKontrol : TemelKontrol
             FiltreEtiketi("Bitiş"), _dtBitis,
             Buton("Listele", async (_, _) => await YukleAsync(), 90),
             _btnYeni,
+            _btnIptal,
             Buton("Excel'e aktar", (_, _) => ExcelAktar(this, _grid, "Tahsilatlar"), 120),
         });
 
@@ -60,7 +62,7 @@ public class TahsilatKontrol : TemelKontrol
         Load += async (_, _) =>
         {
             if (DesignMode) return;
-            _btnYeni.Visible = Oturum.YetkiVarMi(Yetki.Tahsilat);   // Cari görebilen satışçı sadece listeyi görür
+            _btnYeni.Visible = _btnIptal.Visible = Oturum.YetkiVarMi(Yetki.Tahsilat);   // Cari görebilen satışçı sadece listeyi görür
             await YukleAsync();
         };
     }
@@ -86,6 +88,26 @@ public class TahsilatKontrol : TemelKontrol
         catch (Exception ex)
         {
             Hata("Tahsilatlar yüklenemedi:\n" + ex.GetBaseException().Message);
+        }
+    }
+
+    // Seçili tahsilatı iptal eder; bayinin borcu ve kasa bakiyesi eski haline döner.
+    private async Task IptalEtAsync()
+    {
+        if (_gv.GetFocusedRow() is not TahsilatListeSatiri satir) { Bilgi("Önce listeden bir tahsilat seçin."); return; }
+        if (!Onayla($"{satir.Bayi} firmasından alınan {satir.Tutar:N2} TL tahsilat iptal edilsin mi?\n" +
+                    "Bayinin borcu artar, hesap bakiyesi azalır. Bu işlem geri alınamaz.")) return;
+        try
+        {
+            KapsamiYenile();
+            var sonuc = await Servis<TahsilatServisi>().IptalEtAsync(satir.Id);
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            Bilgi(sonuc.Mesaj);
+            await YukleAsync();
+        }
+        catch (Exception ex)
+        {
+            Hata("Tahsilat iptal edilemedi:\n" + ex.GetBaseException().Message);
         }
     }
 

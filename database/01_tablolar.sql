@@ -165,7 +165,7 @@ CREATE TABLE StokHareket (
 CREATE TABLE Fatura (
     Id           INT IDENTITY(1,1) PRIMARY KEY,
     FaturaNo     NVARCHAR(20) NOT NULL CONSTRAINT UQ_Fatura_FaturaNo UNIQUE,
-    SiparisId    INT NOT NULL CONSTRAINT UQ_Fatura_SiparisId UNIQUE,  -- FK + UNIQUE = bire-bir (1-1)
+    SiparisId    INT NOT NULL CONSTRAINT UQ_Fatura_SiparisId UNIQUE,  -- FK + UNIQUE = bire-bir (1-1). Uygulamada iptal edilen fatura hariç tutulur
     BayiId       INT NOT NULL,
     FaturaTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
     VadeTarihi   DATE NOT NULL,

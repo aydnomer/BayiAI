@@ -14,6 +14,10 @@ public class SiparisConfiguration : IEntityTypeConfiguration<Siparis>
         b.HasIndex(x => x.SiparisNo).IsUnique();
         b.HasIndex(x => x.SiparisTarihi);
 
+        // EŞ ZAMANLILIK: rowversion kolonu her UPDATE'te kendiliğinden değişir. Biz okuduktan sonra başka biri
+        // aynı satırı değiştirdiyse kayıt reddedilir; kimse diğerinin değişikliğini farkında olmadan ezmez.
+        b.Property<byte[]>("Versiyon").IsRowVersion();
+
         b.HasOne(x => x.Bayi).WithMany(x => x.Siparisler).HasForeignKey(x => x.BayiId);
         b.HasOne<Kullanici>().WithMany().HasForeignKey(x => x.KullaniciId);
 

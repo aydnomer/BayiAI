@@ -1,4 +1,5 @@
 ﻿using BayiAI.Business.Servisler;
+using BayiAI.Core.Enums;
 using BayiAI.UI.Altyapi;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
@@ -7,7 +8,7 @@ using static BayiAI.UI.Altyapi.Gorunum;
 
 namespace BayiAI.UI.Formlar;
 
-// Faturalar ekranı: Kesilen faturalar, vadesi geçenler kırmızı. Sadece okuma yapar;
+// Faturalar ekranı: Kesilen faturalar, vadesi geçenler kırmızı. Yanlış kesilen fatura buradan iptal edilir;
 // fatura, Siparişler ekranında sevk edilmiş sipariş seçilip "Fatura kes" ile kesilir.
 public class FaturaKontrol : TemelKontrol
 {
@@ -16,6 +17,7 @@ public class FaturaKontrol : TemelKontrol
     private readonly CheckEdit _chkVadesiGecen = new() { Text = "Sadece vadesi geçenler", Width = 200 };
     private readonly GridControl _grid;
     private readonly GridView _gv;
+    private readonly SimpleButton _btnIptal;
     private readonly LabelControl _lblAdet, _lblToplam, _lblGecenTutar, _lblGecenAdet;
 
     public FaturaKontrol()
@@ -25,6 +27,7 @@ public class FaturaKontrol : TemelKontrol
         _chkVadesiGecen.Properties.Appearance.Options.UseFont = true;
         _chkVadesiGecen.CheckedChanged += async (_, _) => await YukleAsync();
 
+        _btnIptal = Buton("İptal et", async (_, _) => await IptalEtAsync(), 100);
         var ust = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
         ust.Controls.AddRange(new Control[]
         {
@@ -34,6 +37,7 @@ public class FaturaKontrol : TemelKontrol
             _chkVadesiGecen,
             Buton("Listele", async (_, _) => await YukleAsync(), 90),
             Buton("Yazdır / PDF", async (_, _) => await YazdirAsync(), 120),
+            _btnIptal,
             Buton("Excel'e aktar", (_, _) => ExcelAktar(this, _grid, "Faturalar"), 120),
         });
 
@@ -78,7 +82,12 @@ public class FaturaKontrol : TemelKontrol
         yerlesim.Controls.Add(Grup("Fatura listesi", _grid), 0, 3);
         Controls.Add(yerlesim);
 
-        Load += async (_, _) => { if (!DesignMode) await YukleAsync(); };
+        Load += async (_, _) =>
+        {
+            if (DesignMode) return;
+            _btnIptal.Visible = Oturum.YetkiVarMi(Yetki.Fatura);   // Cari görebilen satışçı sadece listeyi görür
+            await YukleAsync();
+        };
     }
 
     // Seçili faturanın önizlemesini açar; oradan yazıcıya veya "Microsoft Print to PDF" ile PDF'e gönderilir.
@@ -94,6 +103,26 @@ public class FaturaKontrol : TemelKontrol
         catch (Exception ex)
         {
             Hata("Fatura çıktısı hazırlanamadı:\n" + ex.GetBaseException().Message);
+        }
+    }
+
+    // Seçili faturayı iptal eder; cari borcu da kalkar.
+    private async Task IptalEtAsync()
+    {
+        if (_gv.GetFocusedRow() is not FaturaListeSatiri satir) { Bilgi("Önce listeden bir fatura seçin."); return; }
+        if (!Onayla($"{satir.FaturaNo} ({satir.Bayi}, {satir.GenelToplam:N2} TL) iptal edilsin mi?\n" +
+                    "Faturanın bayi carisindeki borcu kalkar, sipariş yeniden faturalanabilir. Bu işlem geri alınamaz.")) return;
+        try
+        {
+            KapsamiYenile();
+            var sonuc = await Servis<FaturaServisi>().IptalEtAsync(satir.Id);
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            Bilgi(sonuc.Mesaj);
+            await YukleAsync();
+        }
+        catch (Exception ex)
+        {
+            Hata("Fatura iptal edilemedi:\n" + ex.GetBaseException().Message);
         }
     }
 

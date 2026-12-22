@@ -174,4 +174,33 @@ public class TahsilatServisiTestleri
 
         Assert.Single(sonuc.Veri!);
     }
+
+    [Fact]
+    public async Task TahsilatIptali_BorcuGeriGetirir()
+    {
+        var tahsilat = (await _servis.AlAsync(1, 1, 400, OdemeTipi.Nakit)).Veri!;
+        _cariHareketler.Kayitlar.Last().TahsilatId = tahsilat.Id;   // Gerçekte EF doldurur
+
+        var sonuc = await _servis.IptalEtAsync(tahsilat.Id);
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Empty(await _tahsilatlar.ListeleAsync());
+        Assert.Equal(1000m, (await _cariHareketler.ListeleAsync()).Sum(x => x.Borc - x.Alacak));
+        Assert.False((await _servis.IptalEtAsync(tahsilat.Id)).Basarili);
+    }
+
+    [Fact]
+    public async Task KasadanHarcananTahsilat_IptalEdilemez()
+    {
+        var masraflar = new SahteRepository<Masraf>();
+        masraflar.Kayitlar.Add(new Masraf { KasaBankaId = 1, Kategori = "Kira", Tutar = 300, KullaniciId = 1 });
+        var servis = new TahsilatServisi(_tahsilatlar, _bayiler, _kasaBankalar, _cariHareketler,
+                                         new IslemLogServisi(_loglar, _oturum, _saat), _oturum, _saat, masraflar);
+        var tahsilat = (await servis.AlAsync(1, 1, 400, OdemeTipi.Nakit)).Veri!;
+
+        var sonuc = await servis.IptalEtAsync(tahsilat.Id);
+
+        Assert.False(sonuc.Basarili);
+        Assert.Single(await _tahsilatlar.ListeleAsync());
+    }
 }

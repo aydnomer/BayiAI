@@ -3,12 +3,13 @@ using BayiAI.Core.Entities;
 using BayiAI.Core.Enums;
 using BayiAI.Data;
 using DevExpress.XtraEditors;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BayiAI.UI.Altyapi;
 
 // Program açılırken bir kez çalışır:
-//  1) Veritabanına bağlanılabiliyor mu ve tablolar var mı? Yoksa ne yapılacağını söyler.
+//  1) Veritabanı yoksa oluşturur, eksik migration varsa uygular (Update-Database'in yaptığı iş).
 //  2) Hiç kullanıcı yoksa "admin" kullanıcısını oluşturur.
 //  3) Örnek veri script'i (02_ornek_veri.sql) kullanıcılara gerçek şifre koymaz ("ORNEK_HASH").
 //     Bu kullanıcılara geçici şifre verir; ilk girişte şifrelerini değiştirmeleri istenir.
@@ -26,6 +27,9 @@ public static class VeritabaniHazirlik
         List<Kullanici> kullanicilar;
         try
         {
+            // Migrate: Veritabanı yoksa kurar, güncel değilse eksik migration'ları uygular; güncelse hiçbir şey yapmaz.
+            db.Database.Migrate();
+
             // Bu sorgu hem bağlantıyı hem de tabloların varlığını test eder.
             kullanicilar = db.Kullanicilar.ToList();
         }
