@@ -76,7 +76,8 @@ public class YapayZekaAsistaniTestleri
 
         _siparisler = new SahteSiparisRepository(_bayiler);
         var rapor = new RaporServisi(_siparisler, _urunler, _bayiler, _faturalar, _cariHareketler, _oturum, _saat);
-        _asistan = new YapayZekaAsistani(_ai, rapor, _siparisler, _bayiler, _aiIslemleri, _bolgeler, _tahsilatlar, _masraflar, _oturum, _saat);
+        _asistan = new YapayZekaAsistani(_ai, rapor, _siparisler, _bayiler, _aiIslemleri, _bolgeler, _tahsilatlar, _masraflar,
+                                         new KarServisi(_siparisler, _bayiler, _masraflar, _oturum, _saat), _oturum, _saat);
     }
 
     private void GirisYap(KullaniciRolu rol) =>

@@ -11,6 +11,7 @@ public class UrunConfiguration : IEntityTypeConfiguration<Urun>
         b.ToTable("Urun", t =>
         {
             t.HasCheckConstraint("CK_Urun_Fiyat", "[ListeFiyati] >= 0");
+            t.HasCheckConstraint("CK_Urun_AlisFiyati", "[AlisFiyati] >= 0");
             t.HasCheckConstraint("CK_Urun_Stok", "[StokMiktari] >= 0");   // stok eksiye düşemez
         });
 
@@ -18,6 +19,7 @@ public class UrunConfiguration : IEntityTypeConfiguration<Urun>
         b.Property(x => x.Ad).HasMaxLength(200).IsRequired();
         b.Property(x => x.Birim).HasMaxLength(20).IsRequired();
         b.Property(x => x.KdvOrani).HasPrecision(5, 2);
+        b.Property(x => x.AlisFiyati).HasPrecision(18, 4);   // Ortalama küsuratlı çıkabilir; yuvarlama hatası birikmesin
         b.HasIndex(x => x.UrunKodu).IsUnique();
 
         // EŞ ZAMANLILIK: rowversion kolonu her UPDATE'te kendiliğinden değişir. Biz okuduktan sonra başka biri
@@ -33,6 +35,7 @@ public class StokHareketConfiguration : IEntityTypeConfiguration<StokHareket>
     public void Configure(EntityTypeBuilder<StokHareket> b)
     {
         b.ToTable("StokHareket");
+        b.Property(x => x.BirimMaliyet).HasPrecision(18, 4);
         b.Property(x => x.Aciklama).HasMaxLength(300);
         b.HasOne(x => x.Urun).WithMany().HasForeignKey(x => x.UrunId);
         b.HasOne(x => x.Sevkiyat).WithMany().HasForeignKey(x => x.SevkiyatId);

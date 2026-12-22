@@ -906,6 +906,10 @@ namespace BayiAI.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("BirimMaliyet")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<decimal>("IskontoOrani")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
@@ -961,6 +965,10 @@ namespace BayiAI.Data.Migrations
                     b.Property<string>("Aciklama")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal?>("BirimMaliyet")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<byte>("HareketTipi")
                         .HasColumnType("tinyint");
@@ -1072,6 +1080,10 @@ namespace BayiAI.Data.Migrations
                     b.Property<bool>("AktifMi")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("AlisFiyati")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<string>("Birim")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1123,6 +1135,8 @@ namespace BayiAI.Data.Migrations
 
                     b.ToTable("Urun", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Urun_AlisFiyati", "[AlisFiyati] >= 0");
+
                             t.HasCheckConstraint("CK_Urun_Fiyat", "[ListeFiyati] >= 0");
 
                             t.HasCheckConstraint("CK_Urun_Stok", "[StokMiktari] >= 0");

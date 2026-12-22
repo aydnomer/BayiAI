@@ -27,6 +27,8 @@
             cmbBirim = new DevExpress.XtraEditors.ComboBoxEdit();
             lblFiyat = new DevExpress.XtraEditors.LabelControl();
             spnFiyat = new DevExpress.XtraEditors.SpinEdit();
+            lblAlis = new DevExpress.XtraEditors.LabelControl();
+            spnAlis = new DevExpress.XtraEditors.SpinEdit();
             lblKdv = new DevExpress.XtraEditors.LabelControl();
             cmbKdv = new DevExpress.XtraEditors.ComboBoxEdit();
             lblKritik = new DevExpress.XtraEditors.LabelControl();
@@ -41,6 +43,7 @@
             ((System.ComponentModel.ISupportInitialize)lkpKategori.Properties).BeginInit();
             ((System.ComponentModel.ISupportInitialize)cmbBirim.Properties).BeginInit();
             ((System.ComponentModel.ISupportInitialize)spnFiyat.Properties).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)spnAlis.Properties).BeginInit();
             ((System.ComponentModel.ISupportInitialize)cmbKdv.Properties).BeginInit();
             ((System.ComponentModel.ISupportInitialize)spnKritik.Properties).BeginInit();
             ((System.ComponentModel.ISupportInitialize)txtStok.Properties).BeginInit();
@@ -138,33 +141,55 @@
             spnFiyat.Size = new System.Drawing.Size(330, 22);
             spnFiyat.TabIndex = 9;
             // 
+            // lblAlis
+            // 
+            lblAlis.Location = new System.Drawing.Point(20, 194);
+            lblAlis.Name = "lblAlis";
+            lblAlis.Size = new System.Drawing.Size(110, 13);
+            lblAlis.TabIndex = 10;
+            lblAlis.Text = "Alış fiyatı (TL)";
+            // 
+            // spnAlis
+            // 
+            spnAlis.Location = new System.Drawing.Point(150, 190);
+            spnAlis.Name = "spnAlis";
+            spnAlis.Properties.MinValue = 0M;
+            spnAlis.Properties.MaxValue = 1000000000M;
+            spnAlis.Properties.Increment = 1M;
+            spnAlis.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            spnAlis.Properties.DisplayFormat.FormatString = "N2";
+            spnAlis.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            spnAlis.Properties.EditFormat.FormatString = "N2";
+            spnAlis.Size = new System.Drawing.Size(330, 22);
+            spnAlis.TabIndex = 11;
+            // 
             // lblKdv
             // 
-            lblKdv.Location = new System.Drawing.Point(20, 194);
+            lblKdv.Location = new System.Drawing.Point(20, 228);
             lblKdv.Name = "lblKdv";
             lblKdv.Size = new System.Drawing.Size(110, 13);
-            lblKdv.TabIndex = 10;
+            lblKdv.TabIndex = 12;
             lblKdv.Text = "KDV oranı (%)";
             // 
             // cmbKdv
             // 
-            cmbKdv.Location = new System.Drawing.Point(150, 190);
+            cmbKdv.Location = new System.Drawing.Point(150, 224);
             cmbKdv.Name = "cmbKdv";
             cmbKdv.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             cmbKdv.Size = new System.Drawing.Size(330, 22);
-            cmbKdv.TabIndex = 11;
+            cmbKdv.TabIndex = 13;
             // 
             // lblKritik
             // 
-            lblKritik.Location = new System.Drawing.Point(20, 228);
+            lblKritik.Location = new System.Drawing.Point(20, 262);
             lblKritik.Name = "lblKritik";
             lblKritik.Size = new System.Drawing.Size(110, 13);
-            lblKritik.TabIndex = 12;
+            lblKritik.TabIndex = 14;
             lblKritik.Text = "Kritik stok";
             // 
             // spnKritik
             // 
-            spnKritik.Location = new System.Drawing.Point(150, 224);
+            spnKritik.Location = new System.Drawing.Point(150, 258);
             spnKritik.Name = "spnKritik";
             spnKritik.Properties.MinValue = 0M;
             spnKritik.Properties.MaxValue = 10000000M;
@@ -175,48 +200,48 @@
             spnKritik.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
             spnKritik.Properties.EditFormat.FormatString = "N0";
             spnKritik.Size = new System.Drawing.Size(330, 22);
-            spnKritik.TabIndex = 13;
+            spnKritik.TabIndex = 15;
             // 
             // lblStok
             // 
-            lblStok.Location = new System.Drawing.Point(20, 262);
+            lblStok.Location = new System.Drawing.Point(20, 296);
             lblStok.Name = "lblStok";
             lblStok.Size = new System.Drawing.Size(110, 13);
-            lblStok.TabIndex = 14;
+            lblStok.TabIndex = 16;
             lblStok.Text = "Mevcut stok";
             // 
             // txtStok
             // 
-            txtStok.Location = new System.Drawing.Point(150, 258);
+            txtStok.Location = new System.Drawing.Point(150, 292);
             txtStok.Name = "txtStok";
             txtStok.Properties.ReadOnly = true;
             txtStok.Properties.NullValuePrompt = "Stok, Stok Girişi ve Sayım ile değişir";
             txtStok.Size = new System.Drawing.Size(330, 22);
-            txtStok.TabIndex = 15;
+            txtStok.TabIndex = 17;
             // 
             // chkAktif
             // 
-            chkAktif.Location = new System.Drawing.Point(150, 292);
+            chkAktif.Location = new System.Drawing.Point(150, 326);
             chkAktif.Name = "chkAktif";
             chkAktif.Properties.Caption = "Aktif (pasif ürün siparişe eklenemez)";
             chkAktif.Size = new System.Drawing.Size(330, 20);
-            chkAktif.TabIndex = 16;
+            chkAktif.TabIndex = 18;
             // 
             // btnKaydet
             // 
-            btnKaydet.Location = new System.Drawing.Point(150, 328);
+            btnKaydet.Location = new System.Drawing.Point(150, 362);
             btnKaydet.Name = "btnKaydet";
             btnKaydet.Size = new System.Drawing.Size(160, 34);
-            btnKaydet.TabIndex = 17;
+            btnKaydet.TabIndex = 19;
             btnKaydet.Text = "Kaydet";
             btnKaydet.Click += btnKaydet_Click;
             // 
             // btnIptal
             // 
-            btnIptal.Location = new System.Drawing.Point(320, 328);
+            btnIptal.Location = new System.Drawing.Point(320, 362);
             btnIptal.Name = "btnIptal";
             btnIptal.Size = new System.Drawing.Size(160, 34);
-            btnIptal.TabIndex = 18;
+            btnIptal.TabIndex = 20;
             btnIptal.Text = "Vazgeç";
             btnIptal.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             // 
@@ -226,7 +251,7 @@
             AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             CancelButton = btnIptal;
-            ClientSize = new System.Drawing.Size(510, 382);
+            ClientSize = new System.Drawing.Size(510, 416);
             Controls.Add(btnIptal);
             Controls.Add(btnKaydet);
             Controls.Add(chkAktif);
@@ -236,6 +261,8 @@
             Controls.Add(lblKritik);
             Controls.Add(cmbKdv);
             Controls.Add(lblKdv);
+            Controls.Add(spnAlis);
+            Controls.Add(lblAlis);
             Controls.Add(spnFiyat);
             Controls.Add(lblFiyat);
             Controls.Add(cmbBirim);
@@ -257,6 +284,7 @@
             ((System.ComponentModel.ISupportInitialize)lkpKategori.Properties).EndInit();
             ((System.ComponentModel.ISupportInitialize)cmbBirim.Properties).EndInit();
             ((System.ComponentModel.ISupportInitialize)spnFiyat.Properties).EndInit();
+            ((System.ComponentModel.ISupportInitialize)spnAlis.Properties).EndInit();
             ((System.ComponentModel.ISupportInitialize)cmbKdv.Properties).EndInit();
             ((System.ComponentModel.ISupportInitialize)spnKritik.Properties).EndInit();
             ((System.ComponentModel.ISupportInitialize)txtStok.Properties).EndInit();
@@ -277,6 +305,8 @@
         private DevExpress.XtraEditors.ComboBoxEdit cmbBirim;
         private DevExpress.XtraEditors.LabelControl lblFiyat;
         private DevExpress.XtraEditors.SpinEdit spnFiyat;
+        private DevExpress.XtraEditors.LabelControl lblAlis;
+        private DevExpress.XtraEditors.SpinEdit spnAlis;
         private DevExpress.XtraEditors.LabelControl lblKdv;
         private DevExpress.XtraEditors.ComboBoxEdit cmbKdv;
         private DevExpress.XtraEditors.LabelControl lblKritik;

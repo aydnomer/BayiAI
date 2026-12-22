@@ -33,6 +33,9 @@ public partial class StokIslemForm : TemelForm
             spnMiktar.Properties.MinValue = 1;
             spnMiktar.Value = 1;
             txtAciklama.Properties.NullValuePrompt = "Örnek: Fatura no, tedarikçi adı";
+            // Son ortalama önerilir. 0 bırakılırsa ürünün maliyeti değişmez.
+            spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
+            spnAlis.ToolTip = "Gelen malın birim alış fiyatı, KDV hariç. Ortalama maliyet buna göre yeniden hesaplanır.";
         }
         else
         {
@@ -40,9 +43,18 @@ public partial class StokIslemForm : TemelForm
             lblMiktar.Text = "Sayılan miktar *";
             lblAciklamaBilgi.Text = "Stok, sayılan miktara eşitlenir. Fark otomatik kaydedilir.";
             spnMiktar.Value = urun.StokMiktari;
+            // Sayım maliyeti değiştirmez; ortalama alış fiyatı sadece bilgi olarak görünür.
+            lblAlis.Text = "Ortalama alış (TL)";
+            spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
+            spnAlis.Properties.ReadOnly = true;
+            spnAlis.TabStop = false;
             txtAciklama.Properties.NullValuePrompt = "Örnek: Kırık şişe, yıl sonu sayımı";
         }
     }
+
+    // Yazılan alış fiyatı; 0 ise null (bilinmiyor). Önerilen değere dokunulmadıysa yuvarlanmamış ortalama gönderilir, ortalama kaymaz.
+    private decimal? AlisFiyati() =>
+        spnAlis.Value == Math.Round(_urun.AlisFiyati, 2) ? (_urun.AlisFiyati > 0 ? _urun.AlisFiyati : null) : spnAlis.Value > 0 ? spnAlis.Value : null;
 
     private async void btnKaydet_Click(object sender, EventArgs e)
     {
@@ -54,7 +66,7 @@ public partial class StokIslemForm : TemelForm
         {
             var servis = Servis<UrunServisi>();
             var sonuc = _tur == StokIslemTuru.Giris
-                ? await servis.StokGirisAsync(_urun.Id, miktar, aciklama)
+                ? await servis.StokGirisAsync(_urun.Id, miktar, aciklama, AlisFiyati())
                 : await servis.SayimAsync(_urun.Id, miktar, aciklama);
 
             if (!sonuc.Basarili)

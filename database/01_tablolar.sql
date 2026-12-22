@@ -81,6 +81,7 @@ CREATE TABLE Urun (
     KategoriId   INT NOT NULL,
     Birim        NVARCHAR(20)  NOT NULL DEFAULT N'Adet',
     ListeFiyati  DECIMAL(18,2) NOT NULL,
+    AlisFiyati   DECIMAL(18,4) NOT NULL DEFAULT 0,   -- ortalama alış fiyatı (KDV hariç), 0 = bilinmiyor
     KdvOrani     DECIMAL(5,2)  NOT NULL DEFAULT 20,
     StokMiktari  INT NOT NULL DEFAULT 0,
     KritikStok   INT NOT NULL DEFAULT 0,
@@ -120,6 +121,7 @@ CREATE TABLE SiparisKalemi (
     Id            INT IDENTITY(1,1) PRIMARY KEY,
     SiparisId     INT NOT NULL,
     UrunId        INT NOT NULL,
+    BirimMaliyet  DECIMAL(18,4) NULL,               -- satış anındaki alış maliyeti (kâr hesabı için)
     Miktar        INT NOT NULL,
     BirimFiyat    DECIMAL(18,2) NOT NULL,   -- sipariş anındaki fiyatın kopyası (snapshot)
     IskontoOrani  DECIMAL(5,2)  NOT NULL DEFAULT 0,

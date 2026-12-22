@@ -70,6 +70,8 @@ public class SevkiyatServisi : ServisBase
             {
                 // Stoğu Urun sınıfının kendi metodu düşer (kapsülleme).
                 kalem.Urun!.StokDus(kalem.Miktar);
+                // Satılan malın maliyeti, depodan çıktığı andaki ortalama alış fiyatıdır.
+                kalem.MaliyetiYaz();
 
                 // Stok hareketi: Hangi sevkiyatla, ne zaman, kim, kaç adet çıkış yaptı?
                 // Sevkiyat = sevkiyat: Nesneyi bağlıyoruz; EF kaydederken SevkiyatId'yi kendisi doldurur.
@@ -79,6 +81,7 @@ public class SevkiyatServisi : ServisBase
                     Tarih = Simdi,
                     HareketTipi = StokHareketTipi.Cikis,
                     Miktar = kalem.Miktar,
+                    BirimMaliyet = kalem.BirimMaliyet,
                     Aciklama = $"{siparis.SiparisNo} sevkiyatı",
                     Sevkiyat = sevkiyat,
                     KullaniciId = kullaniciId

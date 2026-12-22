@@ -30,10 +30,12 @@ public class YapayZekaAsistani : ServisBase
     private readonly IRepository<Bolge> _bolgeler;
     private readonly IRepository<Tahsilat> _tahsilatlar;
     private readonly IRepository<Masraf> _masraflar;
+    private readonly KarServisi _kar;
 
     public YapayZekaAsistani(IYapayZekaServisi ai, RaporServisi rapor, ISiparisRepository siparisler,
                              IRepository<Bayi> bayiler, IRepository<AiIslem> aiIslemleri,
                              IRepository<Bolge> bolgeler, IRepository<Tahsilat> tahsilatlar, IRepository<Masraf> masraflar,
+                             KarServisi kar,
                              OturumBilgisi oturum, TimeProvider? saat = null)
         : base(oturum, saat)
     {
@@ -45,6 +47,7 @@ public class YapayZekaAsistani : ServisBase
         _bolgeler = bolgeler;
         _tahsilatlar = tahsilatlar;
         _masraflar = masraflar;
+        _kar = kar;
     }
 
     // ---------- 1) BAYİ RİSK YORUMU ----------
@@ -248,6 +251,11 @@ public class YapayZekaAsistani : ServisBase
                 await _masraflar.ListeleAsync(m => m.Tarih >= ilkAy && m.Tarih < yarin));
         }
 
+        // Kâr: Yetkisi olmayan kullanıcıda servis hata döner, o zaman metne hiç yazılmaz.
+        var yilKari = await _kar.RaporAsync(ilkAy, bugun);
+        var ayKari = await _kar.RaporAsync(ayBasi, bugun);
+        if (yilKari.Basarili && ayKari.Basarili) AsistanVeriMetni.KarEkle(sb, bugun, yilKari.Veri!, ayKari.Veri!);
+
         // En borçlu 15 bayi. Hepsini göndermiyoruz: Metin çok uzarsa hem yavaşlar hem pahalılaşır.
         sb.AppendLine("Bakiyesi en yüksek bayiler (bakiye / vadesi geçen / risk limiti):");
         foreach (var r in riskler.Veri!.Take(15))
@@ -259,6 +267,7 @@ public class YapayZekaAsistani : ServisBase
             "Soru günlük dille veya eksik sorulmuş olabilir; ne istendiğini verilere göre yorumla. " +
             "'En büyük', 'en iyi', 'en önemli' bayi veya şirket sorulursa BAYİ CİROLARI listesini kullan ve ölçütün son 12 ayın cirosu olduğunu belirt. " +
             "Soruda dönem söylenmemişse son 12 ayı kullan ve bunu belirt; dönem eksik diye cevabı reddetme. " +
+            "Kâr, kazanç veya kârlılık sorulursa KÂR bölümünü kullan; bu bölüm yoksa kullanıcının kâr görme yetkisi olmadığını söyle. " +
             "Kısa devam sorularını ÖNCEKİ KONUŞMA'ya bakarak anla. " +
             "Önce doğrudan cevabı ver, sonra dayandığı rakamları yaz. " +
             "Cevap vermeden önce VERİLER'in tamamına bak. Sorunun bir kısmı cevaplanabiliyorsa o kısmı cevapla. " +

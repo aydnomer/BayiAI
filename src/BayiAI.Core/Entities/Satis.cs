@@ -109,6 +109,7 @@ public class SiparisKalemi : BaseEntity
         KdvOrani = urun.KdvOrani;
         IskontoOrani = iskontoOrani;
         SatirToplam = IskontoluTutar + KdvTutari;
+        MaliyetiYaz();
     }
 
     public int SiparisId { get; set; }
@@ -121,6 +122,18 @@ public class SiparisKalemi : BaseEntity
     public decimal IskontoOrani { get; private set; }
     public decimal KdvOrani { get; private set; }
     public decimal SatirToplam { get; private set; }
+
+    /// <summary>
+    /// Ürünün birim maliyeti (KDV hariç). Kâr hesabı buna dayanır; sonradan alış fiyatı değişse de bu satır değişmez.
+    /// Alış fiyatı girilmemişse boştur.
+    /// </summary>
+    public decimal? BirimMaliyet { get; private set; }
+
+    /// <summary>Ürünün o andaki ortalama alış fiyatını satıra yazar. Sipariş girilirken ve mal depodan çıkarken çağrılır.</summary>
+    public void MaliyetiYaz()
+    {
+        if (Urun is { AlisFiyati: > 0 }) BirimMaliyet = Urun.AlisFiyati;
+    }
 
     public decimal IskontoluTutar => Math.Round(Miktar * BirimFiyat * (1 - IskontoOrani / 100m), 2);
     public decimal KdvTutari => Math.Round(IskontoluTutar * KdvOrani / 100m, 2);

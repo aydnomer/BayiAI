@@ -92,7 +92,7 @@ public static class AsistanVeriMetni
     public static void GelirGiderEkle(StringBuilder sb, DateTime bugun, IReadOnlyList<Tahsilat> tahsilatlar, IReadOnlyList<Masraf> masraflar)
     {
         DateTime ayBasi = new(bugun.Year, bugun.Month, 1);
-        sb.AppendLine($"Son {AySayisi} ayın tahsilat ve masrafları (bu veriler kâr değildir, ürün maliyeti tutulmuyor):");
+        sb.AppendLine($"Son {AySayisi} ayın tahsilat ve masrafları (kasa hareketi; kâr değildir, kâr aşağıda ayrıca yazılı):");
         for (var ay = ayBasi.AddMonths(-(AySayisi - 1)); ay <= ayBasi; ay = ay.AddMonths(1))
         {
             decimal gelen = tahsilatlar.Where(t => t.Tarih >= ay && t.Tarih < ay.AddMonths(1)).Sum(t => t.Tutar);
@@ -110,6 +110,28 @@ public static class AsistanVeriMetni
         var gruplar = masraflar.GroupBy(m => m.Kategori).Select(g => (Ad: g.Key, Tutar: g.Sum(m => m.Tutar))).OrderByDescending(x => x.Tutar).ToList();
         if (gruplar.Count == 0) sb.AppendLine("- Yok");
         foreach (var (ad, tutar) in gruplar) sb.AppendLine($"- {ad}: {TL(tutar)}");
+    }
+
+    // Kâr rakamları: Sadece kâr görme yetkisi olan kullanıcının sorusuna eklenir.
+    public static void KarEkle(StringBuilder sb, DateTime bugun, KarRaporu yil, KarRaporu buAy)
+    {
+        sb.AppendLine("KÂR (KDV hariç; sevk edilen siparişler; iadeler düşülmedi). Brüt kâr = satış - ürün maliyeti, net kâr = brüt kâr - masraf:");
+        void Ozet(string donem, KarRaporu r) => sb.AppendLine(
+            $"- {donem}: satış {TL(r.Satis)}, ürün maliyeti {TL(r.Maliyet)}, brüt kâr {TL(r.BrutKar)}, masraf {TL(r.Masraf)}, NET KÂR {TL(r.NetKar)}");
+        Ozet($"Bu ay ({bugun.ToString("MMM yyyy", Tr)})", buAy);
+        Ozet($"Son {AySayisi} ay toplam", yil);
+        if (yil.MaliyetsizSatis > 0)
+            sb.AppendLine($"- UYARI: Alış fiyatı girilmemiş ürünlerin {TL(yil.MaliyetsizSatis)} satışı kâra katılmadı. Bu ürünler: {string.Join(", ", yil.MaliyetsizUrunler.Take(10))}. " +
+                          "Kâr sorulursa bunu mutlaka söyle.");
+        void Liste(string baslik, IEnumerable<KarSatiri> satirlar)
+        {
+            sb.AppendLine(baslik);
+            foreach (var k in satirlar)
+                sb.AppendLine($"- {k.Ad}: brüt kâr {TL(k.Kar)}, satış {TL(k.Satis)}, kâr oranı %{k.MarjYuzde?.ToString("0.#", Tr) ?? "0"}");
+        }
+        Liste($"Aylara göre brüt kâr (son {AySayisi} ay):", yil.Aylar);
+        Liste($"En çok kazandıran ürünler (son {AySayisi} ay, çoktan aza):", yil.Urunler.Take(MaksUrun));
+        Liste($"En çok kazandıran bayiler (son {AySayisi} ay, çoktan aza):", yil.Bayiler.Take(MaksUrun));
     }
 
     // Önceki soru ve cevaplar. Uzun cevap kısaltılır; metin gereksiz büyümesin.

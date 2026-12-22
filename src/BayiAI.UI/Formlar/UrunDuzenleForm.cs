@@ -42,6 +42,8 @@ public partial class UrunDuzenleForm : TemelForm
         txtAd.Text = _urun.Ad;
         cmbBirim.Text = _urun.Birim;
         spnFiyat.Value = _urun.ListeFiyati;
+        spnAlis.Value = Math.Round(_urun.AlisFiyati, 2);
+        spnAlis.ToolTip = "Ürünün ortalama alış fiyatı, KDV hariç. Stok girişinde alış fiyatı yazılınca kendiliğinden güncellenir.";
         spnKritik.Value = _urun.KritikStok;
         txtStok.Text = YeniMi ? "" : $"{_urun.StokMiktari:N0} {_urun.Birim}";
         chkAktif.Checked = _urun.AktifMi;
@@ -69,7 +71,9 @@ public partial class UrunDuzenleForm : TemelForm
         btnKaydet.Enabled = false;
         try
         {
-            var sonuc = await Servis<UrunServisi>().KaydetAsync(_urun);
+            // Alış fiyatı sadece kullanıcı değiştirdiyse gönderilir; pencere açıkken yapılan stok girişinin ortalaması ezilmesin.
+            decimal? alis = YeniMi || spnAlis.Value != Math.Round(_urun.AlisFiyati, 2) ? spnAlis.Value : null;
+            var sonuc = await Servis<UrunServisi>().KaydetAsync(_urun, alis);
             if (!sonuc.Basarili)
             {
                 Hata(sonuc.Mesaj);

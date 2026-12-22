@@ -23,12 +23,12 @@ INSERT INTO Kategori (Ad, UstKategoriId) VALUES (N'İçecek', NULL), (N'Atışt�
 INSERT INTO Kategori (Ad, UstKategoriId) VALUES
  (N'Gazlı İçecek', 1), (N'Meyve Suyu', 1), (N'Cips', 2), (N'Bisküvi', 2);
 
-INSERT INTO Urun (UrunKodu, Ad, KategoriId, Birim, ListeFiyati, KdvOrani, StokMiktari, KritikStok, AktifMi) VALUES
- (N'GZ-001', N'Kola 1 L (12''li koli)',        3, N'Koli', 360.00, 20, 500, 50, 1),
- (N'GZ-002', N'Gazoz 1 L (12''li koli)',       3, N'Koli', 300.00, 20, 300, 40, 1),
- (N'MS-001', N'Vişne Suyu 1 L (12''li koli)',  4, N'Koli', 420.00, 20, 200, 30, 1),
- (N'CP-001', N'Patates Cipsi (24''lü koli)',   5, N'Koli', 540.00, 20, 150, 20, 1),
- (N'BS-001', N'Çikolatalı Bisküvi (36''lı)',   6, N'Koli', 480.00, 20,  25, 30, 1);  -- kritik stok altında
+INSERT INTO Urun (UrunKodu, Ad, KategoriId, Birim, ListeFiyati, AlisFiyati, KdvOrani, StokMiktari, KritikStok, AktifMi) VALUES
+ (N'GZ-001', N'Kola 1 L (12''li koli)',        3, N'Koli', 360.00, 252.00, 20, 500, 50, 1),
+ (N'GZ-002', N'Gazoz 1 L (12''li koli)',       3, N'Koli', 300.00, 204.00, 20, 300, 40, 1),
+ (N'MS-001', N'Vişne Suyu 1 L (12''li koli)',  4, N'Koli', 420.00, 302.00, 20, 200, 30, 1),
+ (N'CP-001', N'Patates Cipsi (24''lü koli)',   5, N'Koli', 540.00, 372.00, 20, 150, 20, 1),
+ (N'BS-001', N'Çikolatalı Bisküvi (36''lı)',   6, N'Koli', 480.00, 336.00, 20,  25, 30, 1);  -- kritik stok altında
 
 -- Vergi numaraları gerçek VKN algoritmasına uygun (kontrol basamağı doğru) test numaralarıdır.
 INSERT INTO Bayi (BayiKodu, Unvan, VergiNo, VergiDairesi, YetkiliAdSoyad, Telefon, BolgeId, SorumluKullaniciId, IskontoOrani, RiskLimiti, AktifMi) VALUES

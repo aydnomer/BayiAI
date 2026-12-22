@@ -44,7 +44,8 @@ public class UrunServisi : ServisBase
         _urunler.ListeleAsync(x => x.AktifMi && x.StokMiktari <= x.KritikStok);
 
     // Ürün ekle (Id = 0) veya güncelle.
-    public async Task<IslemSonucu<Urun>> KaydetAsync(Urun urun)
+    // alisFiyati: Ortalama alış fiyatını elle düzeltmek için. null ise dokunulmaz (stok girişleri arada değiştirmiş olabilir).
+    public async Task<IslemSonucu<Urun>> KaydetAsync(Urun urun, decimal? alisFiyati = null)
     {
         if (YetkiHatasi(Yetki.UrunDuzenle) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
 
@@ -55,6 +56,7 @@ public class UrunServisi : ServisBase
         var hatalar = new List<string>();
         if (urun.UrunKodu.Length == 0) hatalar.Add("Ürün kodu boş olamaz.");
         if (urun.Ad.Length == 0) hatalar.Add("Ürün adı boş olamaz.");
+        if (alisFiyati is < 0) hatalar.Add("Alış fiyatı negatif olamaz.");
         if (urun.ListeFiyati <= 0) hatalar.Add("Liste fiyatı sıfırdan büyük olmalı.");
         if (!GecerliKdvOranlari.Contains(urun.KdvOrani)) hatalar.Add("KDV oranı 0, 1, 10 veya 20 olmalı.");
         if (urun.KritikStok < 0) hatalar.Add("Kritik stok negatif olamaz.");
@@ -68,6 +70,7 @@ public class UrunServisi : ServisBase
 
         if (id == 0)
         {
+            if (alisFiyati is decimal ilk) urun.AlisFiyatiBelirle(ilk);
             await _urunler.EkleAsync(urun);
             await _urunler.KaydetAsync();
             await _log.YazAsync("Urun", urun.Id, "Ekle", yeniDeger: Ozet(urun));
@@ -90,6 +93,7 @@ public class UrunServisi : ServisBase
         kayit.KritikStok = urun.KritikStok;
         kayit.AktifMi = urun.AktifMi;
         kayit.KategoriId = urun.KategoriId;
+        if (alisFiyati is decimal yeni) kayit.AlisFiyatiBelirle(yeni);
 
         _urunler.Guncelle(kayit);
         await _urunler.KaydetAsync();
@@ -98,7 +102,8 @@ public class UrunServisi : ServisBase
     }
 
     // Mal kabulü: Depoya ürün geldi. Stok artar ve StokHareket tablosuna "Giriş" kaydı düşülür.
-    public async Task<IslemSonucu<Urun>> StokGirisAsync(int urunId, int miktar, string? aciklama)
+    // alisFiyati: Gelen malın birim alış fiyatı (KDV hariç). Verilirse ürünün ortalama maliyeti güncellenir.
+    public async Task<IslemSonucu<Urun>> StokGirisAsync(int urunId, int miktar, string? aciklama, decimal? alisFiyati = null)
     {
         if (YetkiHatasi(Yetki.StokIslem) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
 
@@ -111,7 +116,7 @@ public class UrunServisi : ServisBase
         try
         {
             // Stoğu Urun sınıfının kendi metodu artırır (miktar 0 veya negatifse hata fırlatır).
-            urun.StokGir(miktar);
+            urun.StokGir(miktar, alisFiyati);
         }
         catch (IsKuraliException ex)
         {
@@ -125,6 +130,7 @@ public class UrunServisi : ServisBase
             Tarih = Simdi,
             HareketTipi = StokHareketTipi.Giris,
             Miktar = miktar,
+            BirimMaliyet = alisFiyati,
             Aciklama = aciklama,
             KullaniciId = kullaniciId
         });
@@ -132,7 +138,8 @@ public class UrunServisi : ServisBase
         // İki repository aynı veritabanı bağlantısını (DbContext) paylaşır. Tek KaydetAsync ikisini birlikte yazar:
         // ya ikisi de kaydedilir ya hiçbiri (transaction). Stok artıp hareket kaydı eksik kalmaz.
         await _urunler.KaydetAsync();
-        return IslemSonucu<Urun>.Basari(urun, $"{miktar} {urun.Birim} giriş yapıldı. Yeni stok: {urun.StokMiktari}.");
+        return IslemSonucu<Urun>.Basari(urun, $"{miktar} {urun.Birim} giriş yapıldı. Yeni stok: {urun.StokMiktari}." +
+            (alisFiyati is null ? "" : $" Ortalama alış fiyatı: {urun.AlisFiyati:N2} TL."));
     }
 
     // Stok sayımı: Depoda elle sayılan miktar sisteme girilir. Sistemdeki miktar sayılana eşitlenir.
@@ -185,5 +192,5 @@ public class UrunServisi : ServisBase
     }
 
     private static string Ozet(Urun u) =>
-        $"{u.UrunKodu} | {u.Ad} | {u.ListeFiyati:N2} TL | KDV %{u.KdvOrani} | Kritik {u.KritikStok} | {(u.AktifMi ? "Aktif" : "Pasif")}";
+        $"{u.UrunKodu} | {u.Ad} | {u.ListeFiyati:N2} TL | Alış {u.AlisFiyati:N2} TL | KDV %{u.KdvOrani} | Kritik {u.KritikStok} | {(u.AktifMi ? "Aktif" : "Pasif")}";
 }

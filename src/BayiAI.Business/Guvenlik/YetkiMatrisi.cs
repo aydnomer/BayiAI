@@ -32,7 +32,7 @@ public static class YetkiMatrisi
         [KullaniciRolu.Muhasebe] = new()
         {
             Yetki.BayiGoruntule, Yetki.UrunGoruntule, Yetki.SiparisOnayla, Yetki.Fatura,
-            Yetki.Tahsilat, Yetki.CariGoruntule, Yetki.Raporlar, Yetki.YapayZeka
+            Yetki.Tahsilat, Yetki.CariGoruntule, Yetki.Raporlar, Yetki.YapayZeka, Yetki.KarGoruntule
         }
     };
 

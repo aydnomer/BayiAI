@@ -24,7 +24,7 @@ public class TopluYuklemeServisi : ServisBase
         { "Unvan", "Vergi No", "Vergi Dairesi", "Yetkili", "Telefon", "E-posta", "Bölge", "İskonto %", "Risk Limiti", "Adres" };
 
     public static readonly string[] UrunBasliklari =
-        { "Kod", "Ad", "Kategori", "Birim", "Liste Fiyatı", "KDV %", "Kritik Stok", "Başlangıç Stoğu" };
+        { "Kod", "Ad", "Kategori", "Birim", "Liste Fiyatı", "Alış Fiyatı", "KDV %", "Kritik Stok", "Başlangıç Stoğu" };
 
     private readonly BayiServisi _bayiServisi;
     private readonly UrunServisi _urunServisi;
@@ -128,7 +128,9 @@ public class TopluYuklemeServisi : ServisBase
                 };
                 int baslangicStogu = (int)Sayi(s, "baslangicstogu", "Başlangıç stoğu");
 
-                var sonuc = await _urunServisi.KaydetAsync(urun);
+                decimal alisFiyati = Sayi(s, "alisfiyati", "Alış fiyatı");   // Boş bırakılabilir (0: bilinmiyor)
+
+                var sonuc = await _urunServisi.KaydetAsync(urun, alisFiyati);
                 if (!sonuc.Basarili)
                 {
                     hatalar.Add($"Satır {satirNo}: {sonuc.Mesaj.Replace(Environment.NewLine, " ")}");
@@ -139,7 +141,7 @@ public class TopluYuklemeServisi : ServisBase
                 // Başlangıç stoğu varsa stok girişi olarak yazılır (stok hareketi de oluşur).
                 if (baslangicStogu > 0)
                 {
-                    var stok = await _urunServisi.StokGirisAsync(sonuc.Veri!.Id, baslangicStogu, "Excel'den ilk stok");
+                    var stok = await _urunServisi.StokGirisAsync(sonuc.Veri!.Id, baslangicStogu, "Excel'den ilk stok", alisFiyati > 0 ? alisFiyati : null);
                     if (!stok.Basarili) hatalar.Add($"Satır {satirNo}: Ürün eklendi ama stok girilemedi ({stok.Mesaj}).");
                 }
             }

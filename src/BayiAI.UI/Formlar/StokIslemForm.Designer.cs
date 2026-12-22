@@ -22,11 +22,14 @@
             lblAciklamaBilgi = new DevExpress.XtraEditors.LabelControl();
             lblMiktar = new DevExpress.XtraEditors.LabelControl();
             spnMiktar = new DevExpress.XtraEditors.SpinEdit();
+            lblAlis = new DevExpress.XtraEditors.LabelControl();
+            spnAlis = new DevExpress.XtraEditors.SpinEdit();
             lblAciklama = new DevExpress.XtraEditors.LabelControl();
             txtAciklama = new DevExpress.XtraEditors.TextEdit();
             btnKaydet = new DevExpress.XtraEditors.SimpleButton();
             btnIptal = new DevExpress.XtraEditors.SimpleButton();
             ((System.ComponentModel.ISupportInitialize)spnMiktar.Properties).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)spnAlis.Properties).BeginInit();
             ((System.ComponentModel.ISupportInitialize)txtAciklama.Properties).BeginInit();
             SuspendLayout();
             // 
@@ -76,37 +79,59 @@
             spnMiktar.Size = new System.Drawing.Size(290, 22);
             spnMiktar.TabIndex = 4;
             // 
+            // lblAlis
+            // 
+            lblAlis.Location = new System.Drawing.Point(20, 144);
+            lblAlis.Name = "lblAlis";
+            lblAlis.Size = new System.Drawing.Size(110, 13);
+            lblAlis.TabIndex = 5;
+            lblAlis.Text = "Alış fiyatı (TL)";
+            // 
+            // spnAlis
+            // 
+            spnAlis.Location = new System.Drawing.Point(130, 140);
+            spnAlis.Name = "spnAlis";
+            spnAlis.Properties.MinValue = 0M;
+            spnAlis.Properties.MaxValue = 1000000000M;
+            spnAlis.Properties.Increment = 1M;
+            spnAlis.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            spnAlis.Properties.DisplayFormat.FormatString = "N2";
+            spnAlis.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+            spnAlis.Properties.EditFormat.FormatString = "N2";
+            spnAlis.Size = new System.Drawing.Size(290, 22);
+            spnAlis.TabIndex = 6;
+            // 
             // lblAciklama
             // 
-            lblAciklama.Location = new System.Drawing.Point(20, 144);
+            lblAciklama.Location = new System.Drawing.Point(20, 178);
             lblAciklama.Name = "lblAciklama";
             lblAciklama.Size = new System.Drawing.Size(110, 13);
-            lblAciklama.TabIndex = 5;
+            lblAciklama.TabIndex = 7;
             lblAciklama.Text = "Açıklama";
             // 
             // txtAciklama
             // 
-            txtAciklama.Location = new System.Drawing.Point(130, 140);
+            txtAciklama.Location = new System.Drawing.Point(130, 174);
             txtAciklama.Name = "txtAciklama";
             txtAciklama.Properties.MaxLength = 200;
             txtAciklama.Size = new System.Drawing.Size(290, 22);
-            txtAciklama.TabIndex = 6;
+            txtAciklama.TabIndex = 8;
             // 
             // btnKaydet
             // 
-            btnKaydet.Location = new System.Drawing.Point(130, 178);
+            btnKaydet.Location = new System.Drawing.Point(130, 212);
             btnKaydet.Name = "btnKaydet";
             btnKaydet.Size = new System.Drawing.Size(140, 34);
-            btnKaydet.TabIndex = 7;
+            btnKaydet.TabIndex = 9;
             btnKaydet.Text = "Kaydet";
             btnKaydet.Click += btnKaydet_Click;
             // 
             // btnIptal
             // 
-            btnIptal.Location = new System.Drawing.Point(280, 178);
+            btnIptal.Location = new System.Drawing.Point(280, 212);
             btnIptal.Name = "btnIptal";
             btnIptal.Size = new System.Drawing.Size(140, 34);
-            btnIptal.TabIndex = 8;
+            btnIptal.TabIndex = 10;
             btnIptal.Text = "Vazgeç";
             btnIptal.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             // 
@@ -116,11 +141,13 @@
             AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             CancelButton = btnIptal;
-            ClientSize = new System.Drawing.Size(440, 232);
+            ClientSize = new System.Drawing.Size(440, 266);
             Controls.Add(btnIptal);
             Controls.Add(btnKaydet);
             Controls.Add(txtAciklama);
             Controls.Add(lblAciklama);
+            Controls.Add(spnAlis);
+            Controls.Add(lblAlis);
             Controls.Add(spnMiktar);
             Controls.Add(lblMiktar);
             Controls.Add(lblAciklamaBilgi);
@@ -133,6 +160,7 @@
             StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
             Text = "Stok İşlemi";
             ((System.ComponentModel.ISupportInitialize)spnMiktar.Properties).EndInit();
+            ((System.ComponentModel.ISupportInitialize)spnAlis.Properties).EndInit();
             ((System.ComponentModel.ISupportInitialize)txtAciklama.Properties).EndInit();
             ResumeLayout(false);
             PerformLayout();
@@ -145,6 +173,8 @@
         private DevExpress.XtraEditors.LabelControl lblAciklamaBilgi;
         private DevExpress.XtraEditors.LabelControl lblMiktar;
         private DevExpress.XtraEditors.SpinEdit spnMiktar;
+        private DevExpress.XtraEditors.LabelControl lblAlis;
+        private DevExpress.XtraEditors.SpinEdit spnAlis;
         private DevExpress.XtraEditors.LabelControl lblAciklama;
         private DevExpress.XtraEditors.TextEdit txtAciklama;
         private DevExpress.XtraEditors.SimpleButton btnKaydet;

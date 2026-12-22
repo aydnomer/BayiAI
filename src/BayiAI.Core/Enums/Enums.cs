@@ -48,5 +48,6 @@ public enum Yetki : byte
     KullaniciYonetimi,   // Kullanıcı ekleme, şifre sıfırlama
     Ayarlar,             // Firma bilgileri, numara serileri
     LogGoruntule,        // Kim ne yaptı kayıtlarını görme
-    YapayZeka            // Yapay zeka özellikleri
+    YapayZeka,           // Yapay zeka özellikleri
+    KarGoruntule         // Alış maliyeti ve kâr rakamlarını görme
 }

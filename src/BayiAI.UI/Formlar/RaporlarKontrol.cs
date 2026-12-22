@@ -35,6 +35,9 @@ public class RaporlarKontrol : TemelKontrol
         new("StokDeger", "Stok değer raporu", "Aktif ürünlerin stok miktarı ve liste fiyatıyla değeri.", Filtre.Yok, Yetki.UrunGoruntule),
         new("KasaBanka", "Kasa ve banka bakiyeleri", "Her kasa ve banka hesabının giriş, çıkış ve bakiyesi.", Filtre.Yok, Yetki.Tahsilat),
         new("GelirGider", "Gelir-gider raporu", "Seçilen tarihlerde tahsilatlar (gelir), masraflar (gider) ve net sonuç.", Filtre.TarihAraligi, Yetki.Tahsilat),
+        new("KarUrun", "Kâr raporu", "Ürün bazında satış, maliyet ve kâr; masraflar düşülünce net kâr.", Filtre.TarihAraligi, Yetki.KarGoruntule),
+        new("KarBayi", "Bayi kârlılığı", "Hangi bayi ne kadar kazandırdı?", Filtre.TarihAraligi, Yetki.KarGoruntule),
+        new("KarAy", "Aylık kâr", "Seçilen yılın aylarına göre satış, maliyet ve brüt kâr, grafikle.", Filtre.Yil, Yetki.KarGoruntule),
     };
 
     private readonly Panel _pnlKutular = new() { Dock = DockStyle.Fill };
@@ -189,6 +192,7 @@ public class RaporlarKontrol : TemelKontrol
                 case "StokDeger": await StokAsync(sadeceKritik: false); break;
                 case "KasaBanka": await KasaBankaAsync(); break;
                 case "GelirGider": await GelirGiderAsync(); break;
+                case "KarUrun": case "KarBayi": case "KarAy": await KarAsync(_acikRapor.Anahtar); break;
             }
         }
         catch (Exception ex)
@@ -328,6 +332,67 @@ public class RaporlarKontrol : TemelKontrol
                 e.Appearance.Options.UseForeColor = true;
             }
         };
+    }
+
+    // Kâr raporları: ürün, bayi veya ay bazında. Üst satırda brüt kâr, masraf ve net kâr; alış fiyatı eksikse uyarı.
+    private async Task KarAsync(string tur)
+    {
+        DateTime bas = _dtBaslangic.DateTime.Date, bit = _dtBitis.DateTime.Date;
+        if (tur == "KarAy")
+        {
+            bas = new DateTime((int)_spnYil.Value, 1, 1);
+            bit = bas.AddYears(1).AddDays(-1);
+        }
+        var sonuc = await Servis<KarServisi>().RaporAsync(bas, bit);
+        if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+        var r = sonuc.Veri!;
+
+        var satirlar = tur switch { "KarBayi" => r.Bayiler, "KarAy" => r.Aylar, _ => r.Urunler };
+        string ozet = $"Satış {r.Satis:N2}  −  Ürün maliyeti {r.Maliyet:N2}  =  Brüt kâr {r.BrutKar:N2} TL\n" +
+                      $"Brüt kâr {r.BrutKar:N2}  −  Masraflar {r.Masraf:N2}  =  Net kâr {r.NetKar:N2} TL\n" +
+                      "KDV hariç, sevk edilen siparişler. İadeler düşülmez.";
+        bool eksik = r.MaliyetsizSatis > 0;
+        if (eksik)
+            ozet += $"\nDikkat: Alış fiyatı girilmemiş {r.MaliyetsizUrunler.Count} ürünün {r.MaliyetsizSatis:N2} TL satışı hesaba katılmadı. Ürün kartından alış fiyatını girin.";
+        var lblOzet = Etiket(ozet, 11F, FontStyle.Regular, eksik ? Tema.Kirmizi : (Color?)null);
+        lblOzet.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        lblOzet.AutoEllipsis = false;
+        lblOzet.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        lblOzet.Padding = new Padding(4, 2, 4, 10);
+        lblOzet.Dock = DockStyle.Top;
+
+        ChartControl? chart = null;
+        if (tur == "KarAy")
+        {
+            chart = new ChartControl { Dock = DockStyle.Fill, DataSource = satirlar };
+            foreach (var (ad, alan) in new[] { ("Satış", nameof(KarSatiri.Satis)), ("Ürün maliyeti", nameof(KarSatiri.Maliyet)), ("Brüt kâr", nameof(KarSatiri.Kar)) })
+            {
+                var seri = new Series(ad, ViewType.Bar) { ArgumentDataMember = nameof(KarSatiri.Ad), ArgumentScaleType = ScaleType.Qualitative };
+                seri.ValueDataMembers.AddRange(alan);
+                seri.View.Color = alan == nameof(KarSatiri.Satis) ? Color.FromArgb(37, 99, 235)
+                    : alan == nameof(KarSatiri.Maliyet) ? Color.FromArgb(234, 88, 12) : Color.FromArgb(22, 163, 74);
+                chart.Series.Add(seri);
+            }
+        }
+
+        var gv = TabloGoster(satirlar, chart);
+        if (tur != "KarAy") Sutun(gv, nameof(KarSatiri.Kod), "Kod");
+        Sutun(gv, nameof(KarSatiri.Ad), tur switch { "KarBayi" => "Bayi", "KarAy" => "Ay", _ => "Ürün" });
+        Sutun(gv, nameof(KarSatiri.Miktar), "Miktar", "N0", toplam: true);
+        Sutun(gv, nameof(KarSatiri.Satis), "Satış (TL)", "N2", toplam: true);
+        Sutun(gv, nameof(KarSatiri.Maliyet), "Maliyet (TL)", "N2", toplam: true);
+        Sutun(gv, nameof(KarSatiri.Kar), "Brüt kâr (TL)", "N2", toplam: true);
+        Sutun(gv, nameof(KarSatiri.MarjYuzde), "Kâr oranı %", "N1");
+        // Zararına satılan satır kırmızı.
+        gv.RowStyle += (_, e) =>
+        {
+            if (gv.GetRow(e.RowHandle) is KarSatiri { Kar: < 0 })
+            {
+                e.Appearance.ForeColor = Tema.Kirmizi;
+                e.Appearance.Options.UseForeColor = true;
+            }
+        };
+        _pnlIcerik.Controls.Add(lblOzet);   // En son eklenen Top paneli, tablonun üstünde yer açar
     }
 
     // İçerik alanını temizler, yeni bir tablo koyar ve tablonun görünümünü döndürür.

@@ -83,6 +83,7 @@ public static class ServisKurulumu
         s.AddScoped<CariServisi>();
         s.AddScoped<RaporServisi>();
         s.AddScoped<MasrafServisi>();
+        s.AddScoped<KarServisi>();
         s.AddScoped<OzelFiyatServisi>();
         s.AddScoped<TopluYuklemeServisi>();
         s.AddScoped<YapayZekaAsistani>();

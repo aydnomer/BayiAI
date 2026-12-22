@@ -60,6 +60,9 @@ public partial class UrunListeKontrol : TemelKontrol
         Kolon(nameof(UrunSatiri.KategoriAdi), "Kategori", 150);
         Kolon(nameof(UrunSatiri.Birim), "Birim", 60);
         Kolon(nameof(UrunSatiri.ListeFiyati), "Liste Fiyatı (TL)", 110, "N2");
+        // Alış fiyatını stok girenler ve kâr görme yetkisi olanlar görür; satış personeli görmez.
+        if (Oturum.YetkiVarMi(Yetki.KarGoruntule) || Oturum.YetkiVarMi(Yetki.StokIslem))
+            Kolon(nameof(UrunSatiri.AlisFiyati), "Alış Fiyatı (TL)", 110, "N2");
         Kolon(nameof(UrunSatiri.KdvOrani), "KDV %", 60, "N0");
         Kolon(nameof(UrunSatiri.StokMiktari), "Stok", 70, "N0");
         Kolon(nameof(UrunSatiri.KritikStok), "Kritik Stok", 80, "N0");
@@ -273,6 +276,7 @@ public sealed class UrunSatiri
     public string KategoriAdi { get; }
     public string Birim => Urun.Birim;
     public decimal ListeFiyati => Urun.ListeFiyati;
+    public decimal? AlisFiyati => Urun.AlisFiyati > 0 ? Urun.AlisFiyati : null;   // Girilmemişse hücre boş kalsın
     public decimal KdvOrani => Urun.KdvOrani;
     public int StokMiktari => Urun.StokMiktari;
     public int KritikStok => Urun.KritikStok;

@@ -31,6 +31,7 @@ public class SiparisKalemiConfiguration : IEntityTypeConfiguration<SiparisKalemi
     public void Configure(EntityTypeBuilder<SiparisKalemi> b)
     {
         b.ToTable("SiparisKalemi", t => t.HasCheckConstraint("CK_SiparisKalemi_Miktar", "[Miktar] > 0"));
+        b.Property(x => x.BirimMaliyet).HasPrecision(18, 4);
         b.Property(x => x.IskontoOrani).HasPrecision(5, 2);
         b.Property(x => x.KdvOrani).HasPrecision(5, 2);
 
