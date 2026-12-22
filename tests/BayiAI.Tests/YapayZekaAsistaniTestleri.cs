@@ -270,6 +270,17 @@ public class YapayZekaAsistaniTestleri
         Assert.Equal(AiIslemTipi.DogalDilSorgu, Assert.Single(_aiIslemleri.Kayitlar).IslemTipi);
     }
 
+    // Yerel modelin cevabı uyarıyla gösterilir; Gemini cevabına uyarı eklenmez.
+    [Theory]
+    [InlineData("Yerel model (Ollama) (neden: Gemini - zamanında cevap vermedi.)", true)]
+    [InlineData("Gemini", false)]
+    public async Task SoruSor_YerelModelCevabinaUyariEklenir(string kaynak, bool uyari)
+    {
+        _ai.SonKaynak = kaynak;
+        var sonuc = await _asistan.SoruSorAsync("ne önerirsin?");
+        Assert.Equal(uyari, sonuc.Veri!.Contains(YapayZekaAsistani.YerelModelUyarisi));
+    }
+
     // "En büyük şirket hangisi?" sorusunun cevabı: bayi ciroları yüksekten düşüğe sıralı, iptaller hariç gider.
     [Fact]
     public async Task SoruSor_BayiCirolariSiraliGonderilir()
@@ -289,6 +300,7 @@ public class YapayZekaAsistaniTestleri
         Assert.Contains("2. Ak Ticaret | bölge: Ege | ciro: 1.200,00 TL (payı %25)", mesaj);
         Assert.Contains("- Ege: 4.800,00 TL, 2 bayi", mesaj);
         Assert.Contains("En büyük", _ai.SonTalimat);
+        Assert.Contains("ÖNERİ SORUSU", _ai.SonTalimat);           // Öneri istenince "veri yok" diye reddetmesin
     }
 
     // Devam sorusu: Önceki konuşma gider, önceki cevapta adı geçen bayinin ayrıntısı eklenir.
