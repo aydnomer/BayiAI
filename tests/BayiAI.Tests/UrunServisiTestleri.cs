@@ -13,6 +13,8 @@ public class UrunServisiTestleri
     private readonly SahteRepository<IslemLog> _loglar = new();
     private readonly OturumBilgisi _oturum = new();
     private readonly SabitSaat _saat = new(new DateTime(2026, 11, 30, 10, 0, 0));
+    private readonly SahteSiparisRepository _siparisler = new(new SahteRepository<Bayi>());
+    private readonly SahteRepository<BayiOzelFiyat> _ozelFiyatlar = new();
     private readonly UrunServisi _servis;
     private readonly Urun _urun;
 
@@ -25,11 +27,53 @@ public class UrunServisiTestleri
 
         GirisYap(KullaniciRolu.Depo);
         var log = new IslemLogServisi(_loglar, _oturum, _saat);
-        _servis = new UrunServisi(_urunler, _hareketler, log, _oturum, _saat);
+        _servis = new UrunServisi(_urunler, _hareketler, log, _oturum, _saat, _siparisler, _ozelFiyatlar);
     }
 
     private void GirisYap(KullaniciRolu rol) =>
         _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Test", KullaniciAdi = "test", Rol = rol }, 7), _saat.GetUtcNow().DateTime);
+
+    // ---------- Silme ----------
+
+    [Fact]
+    public async Task Sil_StoguOlanUrunSilinmez_SifirlanincaSilinir()
+    {
+        var ilk = await _servis.SilAsync(_urun.Id);
+        Assert.False(ilk.Basarili);
+        Assert.Contains("100", ilk.Mesaj);
+
+        _urun.StokDus(100);
+        var ikinci = await _servis.SilAsync(_urun.Id);
+        Assert.True(ikinci.Basarili, ikinci.Mesaj);
+        Assert.Empty((await _servis.ListeleAsync()).Veri!);
+        Assert.Equal("Sil", _loglar.Kayitlar[^1].Islem);
+    }
+
+    [Fact]
+    public async Task Sil_SipariteGecenVeyaOzelFiyatiOlanUrunSilinmez()
+    {
+        _urun.StokDus(100);
+        _ozelFiyatlar.Kayitlar.Add(new BayiOzelFiyat { BayiId = 1, UrunId = _urun.Id, Fiyat = 40 });
+        Assert.Contains("özel fiyat", (await _servis.SilAsync(_urun.Id)).Mesaj);
+
+        var s = new Siparis { BayiId = 1, KullaniciId = 7, SiparisNo = "S1" };
+        s.KalemEkle(_urun, 1, 0);
+        await _siparisler.EkleAsync(s);
+        var sonuc = await _servis.SilAsync(_urun.Id);
+        Assert.False(sonuc.Basarili);
+        Assert.Contains("pasif", sonuc.Mesaj);
+        Assert.Single(_urunler.Kayitlar);
+    }
+
+    [Theory]
+    [InlineData(KullaniciRolu.Satis)]
+    [InlineData(KullaniciRolu.Muhasebe)]
+    public async Task Sil_YetkisizReddedilir(KullaniciRolu rol)
+    {
+        _urun.StokDus(100);
+        GirisYap(rol);
+        Assert.False((await _servis.SilAsync(_urun.Id)).Basarili);
+    }
 
     [Fact]
     public async Task SayimdaEksikCikarsa_StokDuser_EksiHareketYazilir()

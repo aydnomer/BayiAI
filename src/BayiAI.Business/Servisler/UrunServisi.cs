@@ -16,14 +16,19 @@ public class UrunServisi : ServisBase
     private readonly IRepository<Urun> _urunler;
     private readonly IRepository<StokHareket> _stokHareketleri;
     private readonly IslemLogServisi _log;
+    private readonly ISiparisRepository? _siparisler;          // Sadece silme kontrolü için
+    private readonly IRepository<BayiOzelFiyat>? _ozelFiyatlar;   // Sadece silme kontrolü için
 
     public UrunServisi(IRepository<Urun> urunler, IRepository<StokHareket> stokHareketleri,
-                       IslemLogServisi log, OturumBilgisi oturum, TimeProvider? saat = null)
+                       IslemLogServisi log, OturumBilgisi oturum, TimeProvider? saat = null,
+                       ISiparisRepository? siparisler = null, IRepository<BayiOzelFiyat>? ozelFiyatlar = null)
         : base(oturum, saat)
     {
         _urunler = urunler;
         _stokHareketleri = stokHareketleri;
         _log = log;
+        _siparisler = siparisler;
+        _ozelFiyatlar = ozelFiyatlar;
     }
 
     // Ürün listesi: ad veya kodda arama, kategoriye göre filtre.
@@ -126,6 +131,30 @@ public class UrunServisi : ServisBase
         await _urunler.KaydetAsync();
         await _log.YazAsync("Urun", urunId, "Guncelle", eskiOzet, Ozet(kayit));
         return IslemSonucu<Urun>.Basari(kayit, "Alış fiyatı kaydedildi.");
+    }
+
+    // Silme (soft delete): Yanlış açılan ürün kartı içindir. Siparişte geçen veya stoğu olan ürün silinemez;
+    // eski sipariş ve raporlarda adı görünmeye devam etsin diye o ürün pasif yapılır.
+    public async Task<IslemSonucu<bool>> SilAsync(int urunId)
+    {
+        if (YetkiHatasi(Yetki.UrunDuzenle) is string yetkiHatasi) return IslemSonucu<bool>.Hata(yetkiHatasi);
+        if (_siparisler is null || _ozelFiyatlar is null)
+            throw new InvalidOperationException("Ürün silmek için sipariş ve özel fiyat depoları verilmeli.");
+
+        var urun = await _urunler.BulAsync(x => x.Id == urunId);
+        if (urun is null) return IslemSonucu<bool>.Hata("Ürün bulunamadı.");
+
+        if (await _siparisler.VarMiAsync(s => s.Kalemler.Any(k => k.UrunId == urunId)))
+            return IslemSonucu<bool>.Hata("Bu ürün siparişlerde kullanılmış, silinemez. Satışını durdurmak için Düzenle ekranından pasif yapın.");
+        if (urun.StokMiktari > 0)
+            return IslemSonucu<bool>.Hata($"Depoda {urun.StokMiktari} {urun.Birim} var. Önce sayımla stoğu sıfırlayın veya ürünü pasif yapın.");
+        if (await _ozelFiyatlar.VarMiAsync(f => f.UrunId == urunId))
+            return IslemSonucu<bool>.Hata("Bu ürün için bayiye özel fiyat tanımlı. Önce özel fiyatı silin.");
+
+        _urunler.Sil(urun);
+        await _urunler.KaydetAsync();
+        await _log.YazAsync("Urun", urunId, "Sil", Ozet(urun));
+        return IslemSonucu<bool>.Basari(true, $"{urun.Ad} silindi.");
     }
 
     // Ekrandan mal kabulü: Malı kimin getirdiği yazılmadan stok girilemez.

@@ -16,9 +16,11 @@ public partial class UrunListeKontrol : TemelKontrol
     private bool _hazirlaniyor = true;
 
     // Excel'den toplu ürün yükleme butonu. Tasarım dosyasında yok, kodla ekleniyor.
-    private readonly SimpleButton _btnExcelYukle = new() { Text = "Excel'den Yükle", Size = new Size(120, 34), Visible = false };
+    private readonly SimpleButton _btnExcelYukle = new() { Text = "Excel Yükle", Size = new Size(100, 34), Visible = false };
     // Seçili ürünün stok geçmişi: Kim getirdi, kim götürdü, kim kaydetti.
     private readonly SimpleButton _btnHareketler = new() { Text = "Hareketler", Size = new Size(100, 34) };
+
+    private readonly SimpleButton _btnSil = new() { Text = "Sil", Size = new Size(60, 34) };
 
     public UrunListeKontrol()
     {
@@ -54,9 +56,13 @@ public partial class UrunListeKontrol : TemelKontrol
         _btnExcelYukle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
         _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
         _btnHareketler.Click += (_, _) => HareketleriGoster();
+        _btnSil.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
+        _btnSil.Click += async (_, _) => await SilAsync();
+        btnExcel.Text = "Excel Aktar";
+        btnExcel.Width = LogicalToDeviceUnits(100);
 
         // Üst çubuk: Sığmayan düğme alt satıra geçer (yüksek ekran ölçeğinde sağdan taşmasın). Gizli düğmeler yer kaplamaz.
-        Gorunum.AracCubugu(pnlUst, lblBaslik, lblSayi, lblKategori, lkpKategori, btnYeni, btnDuzenle, btnStokGiris, btnSayim, _btnHareketler, _btnExcelYukle, btnYenile, btnExcel);
+        Gorunum.AracCubugu(pnlUst, lblBaslik, lblSayi, lblKategori, lkpKategori, btnYeni, btnDuzenle, _btnSil, btnStokGiris, btnSayim, _btnHareketler, _btnExcelYukle, btnYenile, btnExcel);
         lblBaslik.Appearance.ForeColor = Tema.SayfaBasligiYazi;
         lblBaslik.Appearance.Options.UseForeColor = true;
         lblBaslik.Padding = new Padding(0, 6, 16, 0);
@@ -188,6 +194,24 @@ public partial class UrunListeKontrol : TemelKontrol
             form.ShowDialog(FindForm());
 
         await ListeyiYukleAsync(satir.Id);
+    }
+
+    private async Task SilAsync()
+    {
+        if (SeciliSatir() is not UrunSatiri satir) { Bilgi("Önce listeden bir ürün seçin."); return; }
+        if (!Onayla($"\"{satir.Ad}\" silinsin mi?")) return;
+
+        try
+        {
+            var sonuc = await Servis<UrunServisi>().SilAsync(satir.Id);
+            if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
+            Bilgi(sonuc.Mesaj);
+            await ListeyiYukleAsync();
+        }
+        catch (Exception ex)
+        {
+            Hata("Ürün silinemedi:\n" + ex.GetBaseException().Message);
+        }
     }
 
     private void HareketleriGoster()
