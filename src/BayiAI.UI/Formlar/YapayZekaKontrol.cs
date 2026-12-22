@@ -345,9 +345,10 @@ public class YapayZekaKontrol : TemelKontrol
     {
         if (_lkpBayi.EditValue is not int bayiId) { Hata("Önce bir bayi seçin."); return; }
         string bayi = _lkpBayi.Text;
-        var asistan = Servis<YapayZekaAsistani>();
+        // Asistan burada değil, istek çalışırken alınır: CalistirAsync önce veritabanı bağlantısını yeniler,
+        // önceden alınan asistan kapatılmış bağlantıyla kalır ve hata verirdi.
         await CalistirAsync(risk ? $"Risk yorumu: {bayi}" : $"Satış tahmini: {bayi}",
-                            () => risk ? asistan.RiskYorumuAsync(bayiId) : asistan.SiparisTahminiAsync(bayiId));
+                            () => risk ? Servis<YapayZekaAsistani>().RiskYorumuAsync(bayiId) : Servis<YapayZekaAsistani>().SiparisTahminiAsync(bayiId));
     }
 
     // Ortak akış: Butonları kapat, "düşünüyor" yaz, cevabı göster, süreyi yaz.
