@@ -12,7 +12,7 @@ public static class YetkiMatrisi
     // private static readonly: Sadece bu sınıf görür, tek kopya, sonradan yerine başka sözlük konamaz.
     private static readonly Dictionary<KullaniciRolu, HashSet<Yetki>> Matris = new()
     {
-        // Yetki.KarGoruntule (alış maliyeti ve kâr) bilerek hiçbir role verilmedi: Sadece Admin görür.
+        // Yetki.KarGoruntule (alış maliyeti ve kâr): Sadece Admin ve Muhasebe görür; Satış ve Depo göremez.
         // Admin'e liste vermiyoruz, çünkü aşağıda "Admin her şeyi yapar" diye ayrıca kontrol ediyoruz.
         [KullaniciRolu.Admin] = new(),
 
@@ -33,7 +33,7 @@ public static class YetkiMatrisi
         [KullaniciRolu.Muhasebe] = new()
         {
             Yetki.BayiGoruntule, Yetki.UrunGoruntule, Yetki.SiparisOnayla, Yetki.Fatura,
-            Yetki.Tahsilat, Yetki.CariGoruntule, Yetki.Raporlar, Yetki.YapayZeka
+            Yetki.Tahsilat, Yetki.CariGoruntule, Yetki.Raporlar, Yetki.YapayZeka, Yetki.KarGoruntule
         }
     };
 

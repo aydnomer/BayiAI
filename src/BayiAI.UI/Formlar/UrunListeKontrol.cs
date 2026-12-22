@@ -40,7 +40,7 @@ public partial class UrunListeKontrol : TemelKontrol
     private void YetkileriUygula()
     {
         btnDuzenle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
-        // Yeni ürün maliyetiyle girilir; maliyeti sadece yönetici gördüğü için ürünü de o ekler.
+        // Yeni ürün maliyetiyle girilir; hem ürün düzenleme hem maliyet yetkisi yöneticide olduğu için ürünü o ekler.
         bool urunEkleyebilir = Oturum.YetkiVarMi(Yetki.UrunDuzenle) && Oturum.YetkiVarMi(Yetki.KarGoruntule);
         btnYeni.Visible = urunEkleyebilir;
         btnStokGiris.Visible = btnSayim.Visible = Oturum.YetkiVarMi(Yetki.StokIslem);
@@ -63,7 +63,7 @@ public partial class UrunListeKontrol : TemelKontrol
         Kolon(nameof(UrunSatiri.KategoriAdi), "Kategori", 150);
         Kolon(nameof(UrunSatiri.Birim), "Birim", 60);
         Kolon(nameof(UrunSatiri.ListeFiyati), "Liste Fiyatı (TL)", 110, "N2");
-        // Alış fiyatını sadece yönetici görür.
+        // Alış fiyatını sadece yönetici ve muhasebe görür.
         if (Oturum.YetkiVarMi(Yetki.KarGoruntule))
             Kolon(nameof(UrunSatiri.AlisFiyati), "Alış Fiyatı (TL)", 110, "N2");
         Kolon(nameof(UrunSatiri.KdvOrani), "KDV %", 60, "N0");

@@ -15,7 +15,7 @@ public partial class StokIslemForm : TemelForm
 {
     private readonly Urun _urun;
     private readonly StokIslemTuru _tur;
-    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici görür
+    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici ve muhasebe görür
 
     public StokIslemForm(Urun urun, StokIslemTuru tur)
     {

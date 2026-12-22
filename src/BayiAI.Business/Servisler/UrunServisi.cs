@@ -47,7 +47,7 @@ public class UrunServisi : ServisBase
     // alisFiyati: Ürünün maliyeti (KDV hariç). Yeni üründe ZORUNLU: Maliyeti bilinmeyen ürünün kârı hesaplanamaz.
     // Güncellemede null ise dokunulmaz (stok girişleri ortalamayı arada değiştirmiş olabilir); ama kayıtlı maliyet de yoksa istenir.
     // Pasif ürün satılamadığı için ondan istenmez.
-    // Maliyeti yalnızca KarGoruntule yetkisi olan (yönetici) görür ve girer; bu yüzden yeni ürünü de o ekler.
+    // Maliyeti KarGoruntule yetkisi olanlar görür. Girmek için UrunDuzenle de gerekir; ikisi birden sadece yöneticide var, yeni ürünü o ekler.
     // Depo mevcut ürünün diğer bilgilerini düzenleyebilir; ondan maliyet istenmez.
     public async Task<IslemSonucu<Urun>> KaydetAsync(Urun urun, decimal? alisFiyati = null)
     {

@@ -15,7 +15,7 @@ public partial class UrunDuzenleForm : TemelForm
     private static readonly string[] Birimler = { "Adet", "Koli", "Paket", "Kasa", "Kg", "Lt", "Metre" };
 
     private readonly Urun _urun;
-    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici görür
+    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici ve muhasebe görür
 
     public UrunDuzenleForm(Urun urun, IReadOnlyList<KategoriSecenek> kategoriler)
     {

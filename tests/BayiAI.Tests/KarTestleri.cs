@@ -141,7 +141,6 @@ public class KarTestleri
     [Theory]
     [InlineData(KullaniciRolu.Satis)]
     [InlineData(KullaniciRolu.Depo)]
-    [InlineData(KullaniciRolu.Muhasebe)]
     public async Task Rapor_YetkisizRolGoremez(KullaniciRolu rol)
     {
         GirisYap(rol);
@@ -174,7 +173,20 @@ public class KarTestleri
         Assert.True((await servis.KaydetAsync(eski)).Basarili);
     }
 
-    // Maliyeti sadece yönetici görür ve girer: Depo yeni ürün açamaz, alış fiyatı yazamaz; diğer bilgileri düzenleyip stok girebilir.
+    // Muhasebe kârı görür ama ürün ekleyip alış fiyatı giremez.
+    [Fact]
+    public async Task Muhasebe_KariGorur_AmaUrunEkleyemez()
+    {
+        _su.AlisFiyatiBelirle(60);
+        SiparisEkle(_su, 1);
+        GirisYap(KullaniciRolu.Muhasebe);
+
+        Assert.Equal(40m, (await Rapor()).BrutKar);
+        Assert.False(_oturum.YetkiVarMi(Yetki.UrunDuzenle));
+        Assert.False(_oturum.YetkiVarMi(Yetki.StokIslem));
+    }
+
+    // Alış fiyatını sadece yönetici girer: Depo yeni ürün açamaz, alış fiyatı yazamaz; diğer bilgileri düzenleyip stok girebilir.
     [Fact]
     public async Task Depo_MaliyetGiremez_AmaStokGirebilir()
     {
