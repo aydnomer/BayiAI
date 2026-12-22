@@ -97,13 +97,26 @@ public class SiparisKontrol : TemelKontrol
         Sutun(_gv, nameof(SiparisListeSatiri.SiparisNo), "Sipariş No");
         Sutun(_gv, nameof(SiparisListeSatiri.Tarih), "Tarih", "dd.MM.yyyy HH:mm", tarihMi: true);
         Sutun(_gv, nameof(SiparisListeSatiri.Bayi), "Bayi");
-        Sutun(_gv, nameof(SiparisListeSatiri.IskontoTutari), "İskonto (TL)", "N2");
-        Sutun(_gv, nameof(SiparisListeSatiri.KdvTutari), "KDV (TL)", "N2");
+        // Sevkiyatta tutar ayrıntısı yerine malın kimde olduğu önemli.
+        if (mod == Mod.Sevkiyat)
+        {
+            Sutun(_gv, nameof(SiparisListeSatiri.YolaCikaran), "Yola çıkaran");
+            Sutun(_gv, nameof(SiparisListeSatiri.Goturen), "Malı götüren");
+            Sutun(_gv, nameof(SiparisListeSatiri.TeslimEden), "Teslimi kaydeden");
+        }
+        else
+        {
+            Sutun(_gv, nameof(SiparisListeSatiri.IskontoTutari), "İskonto (TL)", "N2");
+            Sutun(_gv, nameof(SiparisListeSatiri.KdvTutari), "KDV (TL)", "N2");
+        }
         Sutun(_gv, nameof(SiparisListeSatiri.GenelToplam), "Genel toplam (TL)", "N2", toplam: true);
         Sutun(_gv, nameof(SiparisListeSatiri.DurumAdi), "Durum");
-        Sutun(_gv, nameof(SiparisListeSatiri.FaturaNo), "Fatura No");
-        Sutun(_gv, nameof(SiparisListeSatiri.Aciklama), "Açıklama");
-        _gv.Columns[nameof(SiparisListeSatiri.Bayi)].Width = 220;
+        if (mod != Mod.Sevkiyat)
+        {
+            Sutun(_gv, nameof(SiparisListeSatiri.FaturaNo), "Fatura No");
+            Sutun(_gv, nameof(SiparisListeSatiri.Aciklama), "Açıklama");
+        }
+        _gv.Columns[nameof(SiparisListeSatiri.Bayi)].Width = mod == Mod.Sevkiyat ? 130 : 220;
         _gv.FocusedRowChanged += async (_, _) => { ButonlariAyarla(); await KalemleriYukleAsync(); };
         // İptal edilen sipariş gri, onay bekleyen kalın.
         _gv.RowStyle += (_, e) =>
@@ -248,12 +261,22 @@ public class SiparisKontrol : TemelKontrol
             if (IsDisposed || Secili()?.Id != s.Id) return;   // Beklerken başka satıra geçildi: Eski cevabı gösterme
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
             _gridKalemler.DataSource = sonuc.Veri;
-            _grpKalemler.Text = $"Sipariş kalemleri: {s.SiparisNo} • {s.Bayi}";
+            _grpKalemler.Text = s.SevkTarihi is null ? $"Sipariş kalemleri: {s.SiparisNo} • {s.Bayi}" : $"{s.SiparisNo}{SevkBilgisi(s)}";
         }
         catch (Exception ex)
         {
             Hata("Sipariş kalemleri yüklenemedi:\n" + ex.GetBaseException().Message);
         }
+    }
+
+    // Seçili sipariş sevk edildiyse: Kim, ne zaman yola çıkardı, kim götürdü, teslimi kim kaydetti?
+    private static string SevkBilgisi(SiparisListeSatiri s)
+    {
+        if (s.SevkTarihi is not DateTime sevk) return "";
+        string metin = $" • Yola çıkaran: {s.YolaCikaran ?? "-"} ({sevk:dd.MM.yyyy})";
+        if (s.Goturen is not null) metin += $" • Götüren: {s.Goturen}";
+        if (s.TeslimTarihi is DateTime teslim) metin += $" • Teslimi kaydeden: {s.TeslimEden ?? "-"} ({teslim:dd.MM.yyyy})";
+        return metin;
     }
 
     private async Task YeniAsync()

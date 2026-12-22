@@ -12,7 +12,9 @@ namespace BayiAI.Business.Servisler;
 //  1) Sadece "Onaylandı" durumundaki sipariş sevk edilir.
 //  2) Stok SEVKİYATTA düşer (sipariş ve onayda düşmez).
 //  3) Bir üründe bile stok yetmiyorsa hiçbir ürünün stoğu düşmez (ya hep ya hiç).
-//  4) Her stok düşüşü için StokHareket tablosuna "Çıkış" kaydı yazılır.
+//  4) Malı kimin götürdüğü belli olmalı: Götüren kişi veya kargo firması yazılır. Yola çıkaran ve teslimi
+//     kaydeden kullanıcı otomatik yazılır.
+//  5) Her stok düşüşü için StokHareket tablosuna "Çıkış" kaydı yazılır.
 public class SevkiyatServisi : ServisBase
 {
     private readonly ISiparisRepository _siparisler;
@@ -31,12 +33,15 @@ public class SevkiyatServisi : ServisBase
         _log = log;
     }
 
-    // Onaylı siparişi sevk eder. Plaka, kargo firması ve takip no isteğe bağlıdır.
+    // Onaylı siparişi sevk eder. Plaka ve takip no isteğe bağlıdır.
     public async Task<IslemSonucu<Sevkiyat>> SevkEtAsync(int siparisId, string? aracPlaka = null,
-                                                         string? kargoFirmasi = null, string? takipNo = null)
+                                                         string? kargoFirmasi = null, string? takipNo = null,
+                                                         string? goturen = null)
     {
         if (YetkiHatasi(Yetki.Sevkiyat) is string yetkiHatasi) return IslemSonucu<Sevkiyat>.Hata(yetkiHatasi);
         if (Oturum.KullaniciId is not int kullaniciId) return IslemSonucu<Sevkiyat>.Hata("Önce giriş yapın.");
+        if (string.IsNullOrWhiteSpace(goturen) && string.IsNullOrWhiteSpace(kargoFirmasi))
+            return IslemSonucu<Sevkiyat>.Hata("Malı götüren kişiyi veya kargo firmasını yazın.");
 
         var siparis = await _siparisler.KalemleriyleGetirAsync(siparisId);
         if (siparis is null) return IslemSonucu<Sevkiyat>.Hata("Sipariş bulunamadı.");
@@ -61,7 +66,9 @@ public class SevkiyatServisi : ServisBase
             SevkTarihi = Simdi,
             AracPlaka = aracPlaka?.Trim().ToUpperInvariant(),   // "34 abc 12" → "34 ABC 12"
             KargoFirmasi = kargoFirmasi?.Trim(),
-            TakipNo = takipNo?.Trim()
+            TakipNo = takipNo?.Trim(),
+            Goturen = string.IsNullOrWhiteSpace(goturen) ? null : goturen.Trim(),
+            SevkEdenId = kullaniciId
         };
 
         try
@@ -101,7 +108,7 @@ public class SevkiyatServisi : ServisBase
         // Tüm depolar aynı DbContext'i paylaşır: Tek KaydetAsync sevkiyatı, stok hareketlerini,
         // ürün stoklarını ve sipariş durumunu birlikte yazar (transaction: ya hepsi ya hiçbiri).
         await _siparisler.KaydetAsync();
-        await _log.YazAsync("Sevkiyat", sevkiyat.Id, "Ekle", yeniDeger: $"{siparis.SiparisNo} sevk edildi | {sevkiyat.AracPlaka} {sevkiyat.KargoFirmasi} {sevkiyat.TakipNo}".Trim());
+        await _log.YazAsync("Sevkiyat", sevkiyat.Id, "Ekle", yeniDeger: $"{siparis.SiparisNo} sevk edildi | {sevkiyat.Goturen} {sevkiyat.AracPlaka} {sevkiyat.KargoFirmasi} {sevkiyat.TakipNo}".Trim());
 
         return IslemSonucu<Sevkiyat>.Basari(sevkiyat, $"{siparis.SiparisNo} sevk edildi.");
     }
@@ -129,6 +136,7 @@ public class SevkiyatServisi : ServisBase
         }
 
         sevkiyat.TeslimTarihi = Simdi;
+        sevkiyat.TeslimEdenId = Oturum.KullaniciId;
         await _siparisler.KaydetAsync();
         await _log.YazAsync("Sevkiyat", sevkiyat.Id, "Teslim", yeniDeger: $"{siparis.SiparisNo} teslim edildi");
         return IslemSonucu<Sevkiyat>.Basari(sevkiyat, $"{siparis.SiparisNo} teslim edildi.");

@@ -48,12 +48,41 @@ public class SevkiyatServisiTestleri
         return s;
     }
 
+    // Malı götüren belli olmadan sevk edilemez; yola çıkaran ve teslimi kaydeden kullanıcı otomatik yazılır.
+    [Fact]
+    public async Task Sevkiyat_KisilerKaydedilir()
+    {
+        var s = SiparisEkle(true, (_su, 10));
+
+        var kisisiz = await _servis.SevkEtAsync(s.Id, aracPlaka: "34 ABC 12", goturen: "  ");
+        Assert.False(kisisiz.Basarili);
+        Assert.Equal((50, SiparisDurumu.Onaylandi), (_su.StokMiktari, s.Durum));
+
+        Assert.True((await _servis.SevkEtAsync(s.Id, goturen: " Ali Şoför ")).Basarili);
+        var sevk = Assert.Single(_sevkiyatlar.Kayitlar);
+        Assert.Equal(("Ali Şoför", 1, null), (sevk.Goturen, sevk.SevkEdenId, sevk.TeslimEdenId));
+
+        _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Depo", KullaniciAdi = "depo", Rol = KullaniciRolu.Depo }, 7), _saat.GetUtcNow().DateTime);
+        Assert.True((await _servis.TeslimEtAsync(s.Id)).Basarili);
+        Assert.Equal((1, 7), (sevk.SevkEdenId, sevk.TeslimEdenId));
+    }
+
+    // Kargoyla gidiyorsa kişi yerine kargo firması yeterli.
+    [Fact]
+    public async Task SevkEt_KargoFirmasiYazilirsa_KisiSart_Degil()
+    {
+        var s = SiparisEkle(true, (_su, 1));
+        var sonuc = await _servis.SevkEtAsync(s.Id, kargoFirmasi: "Hızlı Kargo");
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Equal("Hızlı Kargo", sonuc.Veri!.GoturenAdi);
+    }
+
     [Fact]
     public async Task SevkEt_StokDuser_VeDurumSevkEdildiOlur()
     {
         var s = SiparisEkle(true, (_su, 10));
 
-        var sonuc = await _servis.SevkEtAsync(s.Id, aracPlaka: "34 abc 12");
+        var sonuc = await _servis.SevkEtAsync(s.Id, aracPlaka: "34 abc 12", goturen: " Ali Şoför ");
 
         Assert.True(sonuc.Basarili, sonuc.Mesaj);
         Assert.Equal(40, _su.StokMiktari);                     // 50 - 10
@@ -67,7 +96,7 @@ public class SevkiyatServisiTestleri
     {
         var s = SiparisEkle(true, (_su, 10), (_cay, 2));
 
-        await _servis.SevkEtAsync(s.Id);
+        await _servis.SevkEtAsync(s.Id, goturen: "Ali Şoför");
 
         Assert.Equal(2, _stokHareketleri.Kayitlar.Count);
         // All: Listedeki her kayıt şartı sağlıyor mu?
@@ -79,7 +108,7 @@ public class SevkiyatServisiTestleri
     {
         var s = SiparisEkle(false, (_su, 10));   // Beklemede
 
-        var sonuc = await _servis.SevkEtAsync(s.Id);
+        var sonuc = await _servis.SevkEtAsync(s.Id, goturen: "Ali Şoför");
 
         Assert.False(sonuc.Basarili);
         Assert.Equal(50, _su.StokMiktari);       // Stok değişmedi
@@ -92,7 +121,7 @@ public class SevkiyatServisiTestleri
         // Su yeterli (50 ≥ 10) ama çay yetersiz (5 < 8).
         var s = SiparisEkle(true, (_su, 10), (_cay, 8));
 
-        var sonuc = await _servis.SevkEtAsync(s.Id);
+        var sonuc = await _servis.SevkEtAsync(s.Id, goturen: "Ali Şoför");
 
         Assert.False(sonuc.Basarili);
         Assert.Contains("stok yetersiz", sonuc.Mesaj);
@@ -108,7 +137,7 @@ public class SevkiyatServisiTestleri
         var s = SiparisEkle(true, (_su, 10));
         _oturum.Baslat(TestYardimci.IdVer(new Kullanici { AdSoyad = "Satış", KullaniciAdi = "satis", Rol = KullaniciRolu.Satis }, 2), _saat.GetUtcNow().DateTime);
 
-        var sonuc = await _servis.SevkEtAsync(s.Id);
+        var sonuc = await _servis.SevkEtAsync(s.Id, goturen: "Ali Şoför");
 
         Assert.False(sonuc.Basarili);
         Assert.Equal(50, _su.StokMiktari);
@@ -118,7 +147,7 @@ public class SevkiyatServisiTestleri
     public async Task TeslimEt_DurumTeslimEdildiOlur_VeTarihYazilir()
     {
         var s = SiparisEkle(true, (_su, 10));
-        await _servis.SevkEtAsync(s.Id);
+        await _servis.SevkEtAsync(s.Id, goturen: "Ali Şoför");
 
         var sonuc = await _servis.TeslimEtAsync(s.Id);
 

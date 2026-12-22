@@ -17,6 +17,8 @@ public partial class UrunListeKontrol : TemelKontrol
 
     // Excel'den toplu ürün yükleme butonu. Tasarım dosyasında yok, kodla ekleniyor.
     private readonly SimpleButton _btnExcelYukle = new() { Text = "Excel'den Yükle", Size = new Size(120, 34), Visible = false };
+    // Seçili ürünün stok geçmişi: Kim getirdi, kim götürdü, kim kaydetti.
+    private readonly SimpleButton _btnHareketler = new() { Text = "Hareketler", Size = new Size(100, 34) };
 
     public UrunListeKontrol()
     {
@@ -51,9 +53,10 @@ public partial class UrunListeKontrol : TemelKontrol
 
         _btnExcelYukle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
         _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
+        _btnHareketler.Click += (_, _) => HareketleriGoster();
 
         // Üst çubuk: Sığmayan düğme alt satıra geçer (yüksek ekran ölçeğinde sağdan taşmasın). Gizli düğmeler yer kaplamaz.
-        Gorunum.AracCubugu(pnlUst, lblBaslik, lblKategori, lkpKategori, btnYeni, btnDuzenle, btnStokGiris, btnSayim, _btnExcelYukle, btnYenile, btnExcel, lblSayi);
+        Gorunum.AracCubugu(pnlUst, lblBaslik, lblSayi, lblKategori, lkpKategori, btnYeni, btnDuzenle, btnStokGiris, btnSayim, _btnHareketler, _btnExcelYukle, btnYenile, btnExcel);
         lblBaslik.Appearance.ForeColor = Tema.SayfaBasligiYazi;
         lblBaslik.Appearance.Options.UseForeColor = true;
         lblBaslik.Padding = new Padding(0, 6, 16, 0);
@@ -185,6 +188,13 @@ public partial class UrunListeKontrol : TemelKontrol
             form.ShowDialog(FindForm());
 
         await ListeyiYukleAsync(satir.Id);
+    }
+
+    private void HareketleriGoster()
+    {
+        if (SeciliSatir() is not UrunSatiri satir) { Bilgi("Önce listeden bir ürün seçin."); return; }
+        using var form = new StokHareketForm(satir.Urun);
+        form.ShowDialog(FindForm());
     }
 
     // Excel'den toplu ürün yükleme. En az bir ürün eklendiyse liste yenilenir.

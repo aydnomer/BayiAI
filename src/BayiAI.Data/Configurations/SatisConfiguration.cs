@@ -50,6 +50,9 @@ public class SevkiyatConfiguration : IEntityTypeConfiguration<Sevkiyat>
         b.Property(x => x.AracPlaka).HasMaxLength(15);
         b.Property(x => x.KargoFirmasi).HasMaxLength(100);
         b.Property(x => x.TakipNo).HasMaxLength(50);
+        b.Property(x => x.Goturen).HasMaxLength(100);
         b.HasOne(x => x.Siparis).WithMany().HasForeignKey(x => x.SiparisId);
+        b.HasOne<Kullanici>().WithMany().HasForeignKey(x => x.SevkEdenId);
+        b.HasOne<Kullanici>().WithMany().HasForeignKey(x => x.TeslimEdenId);
     }
 }

@@ -12,7 +12,7 @@ BayiAI, ürünlerini bayiler üzerinden satan üretici ve toptancı firmalar iç
 
 - **Bayi yönetimi:** Bölge, yetkili kişi, bayiye özel iskonto oranı ve risk (kredi) limiti
 - **Sipariş akışı:** Beklemede → Onaylandı → Sevk edildi → Teslim edildi. Onay bekleyen sipariş düzenlenebilir, sevk edilmeyen sipariş iptal edilebilir
-- **Ürün ve stok:** Kategori ağacı, kritik stok uyarısı, her stok hareketinin kaydı
+- **Ürün ve stok:** Kategori ağacı, kritik stok uyarısı, her stok hareketinin kaydı; malı kimin getirdiği, kimin yola çıkardığı ve götürdüğü
 - **Ön muhasebe:** Fatura, tahsilat, kasa/banka, bayi cari hesabı (borç/alacak), vadesi geçmiş alacaklar, masraflar
 - **İade ve iptal:** Ürünlü iadede mal stoğa geri girer; yanlış kesilen fatura ve yanlış girilen tahsilat iptal edilebilir
 - **Risk kontrolü:** Bayinin risk limitini aşan sipariş kaydedilmez ve onaylanmaz
@@ -115,7 +115,7 @@ Yalnızca yerel modeli kullanmak için `appsettings.json` içinde `Saglayici` de
 dotnet test tests/BayiAI.Tests
 ```
 
-345 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
+350 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
 
 > `appsettings.json` dosyası `.gitignore` içindedir. Bağlantı dizesi ve API anahtarı depoya yüklenmez.
 

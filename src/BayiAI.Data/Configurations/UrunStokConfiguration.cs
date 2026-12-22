@@ -37,6 +37,7 @@ public class StokHareketConfiguration : IEntityTypeConfiguration<StokHareket>
         b.ToTable("StokHareket");
         b.Property(x => x.BirimMaliyet).HasPrecision(18, 4);
         b.Property(x => x.Aciklama).HasMaxLength(300);
+        b.Property(x => x.TeslimEden).HasMaxLength(100);
         b.HasOne(x => x.Urun).WithMany().HasForeignKey(x => x.UrunId);
         b.HasOne(x => x.Sevkiyat).WithMany().HasForeignKey(x => x.SevkiyatId);
         b.HasOne<Kullanici>().WithMany().HasForeignKey(x => x.KullaniciId);

@@ -140,7 +140,12 @@ CREATE TABLE Sevkiyat (
     AracPlaka     NVARCHAR(15)  NULL,
     KargoFirmasi  NVARCHAR(100) NULL,
     TakipNo       NVARCHAR(50)  NULL,
+    Goturen       NVARCHAR(100) NULL,        -- malı bayiye götüren kişi
+    SevkEdenId    INT NULL,                  -- malı yola çıkaran kullanıcı
     TeslimTarihi  DATETIME2 NULL,
+    TeslimEdenId  INT NULL,                  -- teslimi kaydeden kullanıcı
+    CONSTRAINT FK_Sevkiyat_SevkEden   FOREIGN KEY (SevkEdenId) REFERENCES Kullanici(Id),
+    CONSTRAINT FK_Sevkiyat_TeslimEden FOREIGN KEY (TeslimEdenId) REFERENCES Kullanici(Id),
     CONSTRAINT FK_Sevkiyat_Siparis FOREIGN KEY (SiparisId) REFERENCES Siparis(Id)
 );
 
@@ -152,6 +157,8 @@ CREATE TABLE StokHareket (
     HareketTipi   TINYINT NOT NULL,    -- 1 Giris, 2 Cikis, 3 Sayim
     Miktar        INT NOT NULL,
     Aciklama      NVARCHAR(300) NULL,
+    BirimMaliyet  DECIMAL(18,4) NULL,
+    TeslimEden    NVARCHAR(100) NULL,        -- girişte malı getiren kişi / firma
     SevkiyatId    INT NULL,
     KullaniciId   INT NOT NULL,
     CONSTRAINT FK_StokHareket_Urun      FOREIGN KEY (UrunId) REFERENCES Urun(Id),

@@ -14,7 +14,15 @@ public record SiparisKalemGirdi(int UrunId, int Miktar);
 // Sipariş listesindeki bir satır (ekran için): Bayi adı ve fatura numarası da hazır gelir.
 public record SiparisListeSatiri(int Id, string SiparisNo, DateTime Tarih, int BayiId, string Bayi,
                                  decimal AraToplam, decimal IskontoTutari, decimal KdvTutari, decimal GenelToplam,
-                                 SiparisDurumu Durum, string DurumAdi, string? FaturaNo, string? Aciklama);
+                                 SiparisDurumu Durum, string DurumAdi, string? FaturaNo, string? Aciklama)
+{
+    // Sevkiyat bilgisi: Sevk edilmemiş siparişte boştur.
+    public string? YolaCikaran { get; init; }      // Sevk işlemini yapan kullanıcı
+    public string? Goturen { get; init; }          // Şoför veya kargo firması
+    public DateTime? SevkTarihi { get; init; }
+    public string? TeslimEden { get; init; }       // Teslimi kaydeden kullanıcı
+    public DateTime? TeslimTarihi { get; init; }
+}
 
 // Siparişin bir kalemi (ekrandaki alt tablo ve yeni sipariş önizlemesi için).
 public record SiparisKalemSatiri(int UrunId, string UrunKodu, string UrunAd, int Miktar, decimal BirimFiyat,
@@ -43,12 +51,15 @@ public class SiparisServisi : ServisBase
     private readonly NumaraServisi _numara;
     private readonly IslemLogServisi _log;
     private readonly IRepository<BayiOzelFiyat>? _ozelFiyatlar;  // Bayiye özel fiyatlar (isteğe bağlı)
+    private readonly IRepository<Sevkiyat>? _sevkiyatlar;        // Kim yola çıkardı, kim götürdü (isteğe bağlı)
+    private readonly IRepository<Kullanici>? _kullanicilar;
 
     public SiparisServisi(ISiparisRepository siparisler, IRepository<Bayi> bayiler, IRepository<Urun> urunler,
                           IRepository<CariHareket> cariHareketler, IRepository<Fatura> faturalar,
                           NumaraServisi numara, IslemLogServisi log,
                           OturumBilgisi oturum, TimeProvider? saat = null,
-                          IRepository<BayiOzelFiyat>? ozelFiyatlar = null)
+                          IRepository<BayiOzelFiyat>? ozelFiyatlar = null,
+                          IRepository<Sevkiyat>? sevkiyatlar = null, IRepository<Kullanici>? kullanicilar = null)
         : base(oturum, saat)
     {
         _siparisler = siparisler;
@@ -59,6 +70,8 @@ public class SiparisServisi : ServisBase
         _numara = numara;
         _log = log;
         _ozelFiyatlar = ozelFiyatlar;
+        _sevkiyatlar = sevkiyatlar;
+        _kullanicilar = kullanicilar;
     }
 
     // Yeni sipariş oluşturur. Başarılıysa sipariş "Beklemede" durumunda kaydedilir.
@@ -168,12 +181,28 @@ public class SiparisServisi : ServisBase
         var faturaNolari = (await _faturalar.ListeleAsync(f => idler.Contains(f.SiparisId)))
                            .GroupBy(f => f.SiparisId).ToDictionary(g => g.Key, g => g.First().FaturaNo);
 
+        var sevkiyatlar = _sevkiyatlar is null
+            ? new Dictionary<int, Sevkiyat>()
+            : (await _sevkiyatlar.ListeleAsync(x => idler.Contains(x.SiparisId))).GroupBy(x => x.SiparisId).ToDictionary(g => g.Key, g => g.First());
+        var kisiler = _kullanicilar is null || sevkiyatlar.Count == 0
+            ? new Dictionary<int, string>()
+            : (await _kullanicilar.ListeleAsync()).ToDictionary(k => k.Id, k => k.AdSoyad);
+        string? Ad(int? id) => id is int k ? kisiler.GetValueOrDefault(k, $"Kullanıcı {k}") : null;
+
         var liste = siparisler
             .OrderByDescending(s => s.SiparisTarihi).ThenByDescending(s => s.Id)
-            .Select(s => new SiparisListeSatiri(s.Id, s.SiparisNo, s.SiparisTarihi, s.BayiId,
+            .Select(s => (s, sevk: sevkiyatlar.GetValueOrDefault(s.Id)))
+            .Select(x => { var (s, sevk) = x; return new SiparisListeSatiri(s.Id, s.SiparisNo, s.SiparisTarihi, s.BayiId,
                                                 unvanlar.GetValueOrDefault(s.BayiId, $"Bayi {s.BayiId}"),
                                                 s.AraToplam, s.IskontoTutari, s.KdvTutari, s.GenelToplam,
-                                                s.Durum, DurumAdi(s.Durum), faturaNolari.GetValueOrDefault(s.Id), s.Aciklama))
+                                                s.Durum, DurumAdi(s.Durum), faturaNolari.GetValueOrDefault(s.Id), s.Aciklama)
+            {
+                YolaCikaran = Ad(sevk?.SevkEdenId),
+                Goturen = sevk?.GoturenAdi,
+                SevkTarihi = sevk?.SevkTarihi,
+                TeslimEden = Ad(sevk?.TeslimEdenId),
+                TeslimTarihi = sevk?.TeslimTarihi
+            }; })
             .ToList();
         return IslemSonucu<List<SiparisListeSatiri>>.Basari(liste);
     }

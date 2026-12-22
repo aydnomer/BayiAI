@@ -128,10 +128,18 @@ public class UrunServisi : ServisBase
         return IslemSonucu<Urun>.Basari(kayit, "Alış fiyatı kaydedildi.");
     }
 
+    // Ekrandan mal kabulü: Malı kimin getirdiği yazılmadan stok girilemez.
+    // (Excel'den ilk stok yüklemesinde getiren kişi olmadığı için o doğrudan StokGirisAsync'i çağırır.)
+    public async Task<IslemSonucu<Urun>> MalKabulAsync(int urunId, int miktar, string? teslimEden, string? aciklama, decimal? alisFiyati = null)
+    {
+        if (string.IsNullOrWhiteSpace(teslimEden)) return IslemSonucu<Urun>.Hata("Malı teslim eden kişiyi yazın.");
+        return await StokGirisAsync(urunId, miktar, aciklama, alisFiyati, teslimEden.Trim());
+    }
+
     // Mal kabulü: Depoya ürün geldi. Stok artar ve StokHareket tablosuna "Giriş" kaydı düşülür.
     // alisFiyati: Gelen malın birim alış fiyatı (KDV hariç). Verilirse ürünün ortalama maliyeti güncellenir.
     // Depo da faturadaki fiyatı yazar; ama oluşan ortalama ona mesajda gösterilmez.
-    public async Task<IslemSonucu<Urun>> StokGirisAsync(int urunId, int miktar, string? aciklama, decimal? alisFiyati = null)
+    public async Task<IslemSonucu<Urun>> StokGirisAsync(int urunId, int miktar, string? aciklama, decimal? alisFiyati = null, string? teslimEden = null)
     {
         if (YetkiHatasi(Yetki.StokIslem) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
 
@@ -160,6 +168,7 @@ public class UrunServisi : ServisBase
             Miktar = miktar,
             BirimMaliyet = alisFiyati,
             Aciklama = aciklama,
+            TeslimEden = teslimEden,
             KullaniciId = kullaniciId
         });
 

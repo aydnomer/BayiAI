@@ -82,7 +82,7 @@
             lkpKategori.Properties.ShowFooter = false;
             lkpKategori.Properties.ShowHeader = false;
             lkpKategori.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            lkpKategori.Size = new System.Drawing.Size(200, 22);
+            lkpKategori.Size = new System.Drawing.Size(125, 22);
             lkpKategori.TabIndex = 2;
             lkpKategori.EditValueChanged += lkpKategori_EditValueChanged;
             // 

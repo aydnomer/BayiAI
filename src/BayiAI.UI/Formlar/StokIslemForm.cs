@@ -24,7 +24,8 @@ public partial class StokIslemForm : TemelForm
         _tur = tur;
         _maliyetGorur = Servis<OturumBilgisi>().YetkiVarMi(Yetki.KarGoruntule);
         // Depo, gelen malın alış fiyatını yazar ama kayıtlı ortalamayı görmez: Girişte kutu boş açılır, sayımda satır gizlenir.
-        if (!_maliyetGorur && tur == StokIslemTuru.Sayim) Gorunum.SatiriGizle(this, lblAlis, spnAlis, txtAciklama);
+        if (!_maliyetGorur && tur == StokIslemTuru.Sayim) Gorunum.SatiriGizle(this, lblAlis, spnAlis, txtTeslimEden);
+        if (tur == StokIslemTuru.Sayim) Gorunum.SatiriGizle(this, lblTeslimEden, txtTeslimEden, txtAciklama);
 
         lblUrun.Text = $"{urun.UrunKodu} - {urun.Ad}";
         lblMevcut.Text = $"Sistemdeki stok: {urun.StokMiktari:N0} {urun.Birim}";
@@ -38,7 +39,7 @@ public partial class StokIslemForm : TemelForm
             lblAciklamaBilgi.Text = "Girilen miktar mevcut stoğa eklenir." + (_maliyetGorur ? "" : " Fiyat bilinmiyorsa 0 bırakın.");
             spnMiktar.Properties.MinValue = 1;
             spnMiktar.Value = 1;
-            txtAciklama.Properties.NullValuePrompt = "Örnek: Fatura no, tedarikçi adı";
+            txtAciklama.Properties.NullValuePrompt = "Örnek: Fatura no";
             // Son ortalama önerilir. 0 bırakılırsa ürünün maliyeti değişmez.
             if (_maliyetGorur) spnAlis.Value = Math.Round(urun.AlisFiyati, 2);
             spnAlis.ToolTip = "Gelen malın birim alış fiyatı, KDV hariç. Ortalama maliyet buna göre yeniden hesaplanır.";
@@ -72,7 +73,7 @@ public partial class StokIslemForm : TemelForm
         {
             var servis = Servis<UrunServisi>();
             var sonuc = _tur == StokIslemTuru.Giris
-                ? await servis.StokGirisAsync(_urun.Id, miktar, aciklama, AlisFiyati())
+                ? await servis.MalKabulAsync(_urun.Id, miktar, txtTeslimEden.Text, aciklama, AlisFiyati())
                 : await servis.SayimAsync(_urun.Id, miktar, aciklama);
 
             if (!sonuc.Basarili)

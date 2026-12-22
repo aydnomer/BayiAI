@@ -147,5 +147,11 @@ public class Sevkiyat : BaseEntity
     public string? AracPlaka { get; set; }
     public string? KargoFirmasi { get; set; }
     public string? TakipNo { get; set; }
+    public string? Goturen { get; set; }         // Malı bayiye götüren kişi (şoför)
+    public int? SevkEdenId { get; set; }         // Malı yola çıkaran kullanıcı (programdan otomatik)
     public DateTime? TeslimTarihi { get; set; }
+    public int? TeslimEdenId { get; set; }       // "Teslim edildi" işlemini yapan kullanıcı (programdan otomatik)
+
+    // Ekranda gösterilecek ad: Kişi yazılmadıysa kargo firması.
+    public string? GoturenAdi => string.IsNullOrWhiteSpace(Goturen) ? KargoFirmasi : Goturen;
 }

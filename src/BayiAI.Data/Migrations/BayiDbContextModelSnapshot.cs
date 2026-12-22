@@ -786,6 +786,10 @@ namespace BayiAI.Data.Migrations
                         .HasMaxLength(15)
                         .HasColumnType("nvarchar(15)");
 
+                    b.Property<string>("Goturen")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("KargoFirmasi")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -794,6 +798,9 @@ namespace BayiAI.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("SYSDATETIME()");
+
+                    b.Property<int?>("SevkEdenId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("SevkTarihi")
                         .HasColumnType("datetime2");
@@ -810,12 +817,19 @@ namespace BayiAI.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int?>("TeslimEdenId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("TeslimTarihi")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SevkEdenId");
+
                     b.HasIndex("SiparisId");
+
+                    b.HasIndex("TeslimEdenId");
 
                     b.ToTable("Sevkiyat", (string)null);
                 });
@@ -994,6 +1008,10 @@ namespace BayiAI.Data.Migrations
 
                     b.Property<DateTime>("Tarih")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("TeslimEden")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("UrunId")
                         .HasColumnType("int");
@@ -1269,11 +1287,21 @@ namespace BayiAI.Data.Migrations
 
             modelBuilder.Entity("BayiAI.Core.Entities.Sevkiyat", b =>
                 {
+                    b.HasOne("BayiAI.Core.Entities.Kullanici", null)
+                        .WithMany()
+                        .HasForeignKey("SevkEdenId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("BayiAI.Core.Entities.Siparis", "Siparis")
                         .WithMany()
                         .HasForeignKey("SiparisId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BayiAI.Core.Entities.Kullanici", null)
+                        .WithMany()
+                        .HasForeignKey("TeslimEdenId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Siparis");
                 });

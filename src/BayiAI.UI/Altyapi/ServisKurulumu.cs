@@ -76,6 +76,7 @@ public static class ServisKurulumu
         s.AddScoped<TanimServisi>();
         s.AddScoped<BayiServisi>();
         s.AddScoped<UrunServisi>();
+        s.AddScoped<StokHareketServisi>();
         s.AddScoped<SiparisServisi>();
         s.AddScoped<SevkiyatServisi>();
         s.AddScoped<FaturaServisi>();

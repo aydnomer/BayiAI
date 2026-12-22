@@ -65,6 +65,7 @@ public class StokHareket : BaseEntity
     public int Miktar { get; set; }
     public decimal? BirimMaliyet { get; set; }   // Girişte: alış fiyatı. Çıkışta: malın o andaki maliyeti. Bilinmiyorsa boş.
     public string? Aciklama { get; set; }
+    public string? TeslimEden { get; set; }      // Girişte: Malı depoya getiren kişi / firma. Çıkışta bu bilgi Sevkiyat'tadır.
     public int? SevkiyatId { get; set; }
     public Sevkiyat? Sevkiyat { get; set; }
     public int KullaniciId { get; set; }
