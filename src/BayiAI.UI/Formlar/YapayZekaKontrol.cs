@@ -262,7 +262,7 @@ public class YapayZekaKontrol : TemelKontrol
 
     // ---------- SESLİ SORU ----------
     // 1. basış: Kayıt başlar, düğme "Durdur" olur. 2. basış (veya 30 sn dolunca): Kayıt durur,
-    // ses yapay zekayla yazıya çevrilir ve soru kutusuna yazılır. Kullanıcı kontrol edip "Sor"a kendisi basar.
+    // ses yapay zekayla yazıya çevrilir ve soru kutusuna yazılır. Kullanıcı kontrol edip "Gönder"e kendisi basar.
     private Task SesliSorTiklandiAsync()
     {
         if (_kaydedici.KaydediyorMu)
@@ -299,12 +299,12 @@ public class YapayZekaKontrol : TemelKontrol
             if (IsDisposed) return;
             if (!sonuc.Basarili) { _lblDurum.Text = "Ses yazıya çevrilemedi."; Hata(sonuc.Mesaj); return; }
 
-            // Otomatik gönderme yok: Metni kutuya yaz, kullanıcı kontrol edip "Sor"a bassın.
+            // Otomatik gönderme yok: Metni kutuya yaz, kullanıcı kontrol edip "Gönder"e bassın.
             string metin = sonuc.Veri ?? "";
             _txtSoru.Text = metin;
             _txtSoru.Focus();
             _txtSoru.SelectionStart = metin.Length;
-            _lblDurum.Text = "Sesiniz yazıya çevrildi. Kontrol edip \"Sor\"a basın.";
+            _lblDurum.Text = "Sesiniz yazıya çevrildi. Kontrol edip \"Gönder\"e basın.";
         }
         catch (Exception ex)
         {
