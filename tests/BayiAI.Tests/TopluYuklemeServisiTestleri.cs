@@ -82,7 +82,7 @@ public class TopluYuklemeServisiTestleri
     {
         var satirlar = new List<Dictionary<string, string>>
         {
-            Satir(("Kod", "su-05"), ("Ad", "Su 5 L"), ("Kategori", "içecek"), ("Liste Fiyatı", "45,50"), ("Başlangıç Stoğu", "120")),
+            Satir(("Kod", "su-05"), ("Ad", "Su 5 L"), ("Kategori", "içecek"), ("Liste Fiyatı", "45,50"), ("Alış Fiyatı", "30"), ("Başlangıç Stoğu", "120")),
             Satir(("Kod", "AY-1"), ("Ad", "Ayran"), ("Kategori", "İçecek"), ("Liste Fiyatı", "abc"))   // fiyat sayı değil
         };
 
@@ -110,7 +110,7 @@ public class TopluYuklemeServisiTestleri
     {
         var sonuc = await _servis.UrunleriYukleAsync(new()
         {
-            Satir(("Kod", "X-1"), ("Ad", "Deneme"), ("Kategori", "İçecek"), ("Liste Fiyatı", yazilan))
+            Satir(("Kod", "X-1"), ("Ad", "Deneme"), ("Kategori", "İçecek"), ("Liste Fiyatı", yazilan), ("Alış Fiyatı", "1"))
         });
 
         Assert.Equal(1, sonuc.Veri!.Eklenen);

@@ -147,7 +147,7 @@
             lblAlis.Name = "lblAlis";
             lblAlis.Size = new System.Drawing.Size(110, 13);
             lblAlis.TabIndex = 10;
-            lblAlis.Text = "Alış fiyatı (TL)";
+            lblAlis.Text = "Alış fiyatı (TL) *";
             // 
             // spnAlis
             // 

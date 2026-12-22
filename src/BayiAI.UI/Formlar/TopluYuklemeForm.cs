@@ -36,7 +36,7 @@ public class TopluYuklemeForm : TemelForm
               "• Bölge, Tanımlar ekranındaki bölge adıyla aynı olmalı (büyük/küçük harf ve Türkçe karakter fark etmez).\n" +
               "• Bayi kodu otomatik verilir. İskonto 0-50 arası olmalı.\n" +
               "• Aynı vergi numarası zaten kayıtlıysa o satır eklenmez."
-            : "• Zorunlu sütunlar: Kod, Ad, Kategori, Liste Fiyatı.\n" +
+            : "• Zorunlu sütunlar: Kod, Ad, Kategori, Liste Fiyatı, Alış Fiyatı.\n" +
               "• Kategori, Tanımlar ekranındaki kategori adıyla aynı olmalı.\n" +
               "• KDV boş bırakılırsa %20 kabul edilir (0, 1, 10 veya 20 olabilir). Birim boşsa \"Adet\".\n" +
               "• Başlangıç stoğu yazılırsa ürün eklendikten sonra stok girişi olarak işlenir.";

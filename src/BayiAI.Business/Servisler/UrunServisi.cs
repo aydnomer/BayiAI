@@ -44,7 +44,9 @@ public class UrunServisi : ServisBase
         _urunler.ListeleAsync(x => x.AktifMi && x.StokMiktari <= x.KritikStok);
 
     // Ürün ekle (Id = 0) veya güncelle.
-    // alisFiyati: Ortalama alış fiyatını elle düzeltmek için. null ise dokunulmaz (stok girişleri arada değiştirmiş olabilir).
+    // alisFiyati: Ürünün maliyeti (KDV hariç). Yeni üründe ZORUNLU: Maliyeti bilinmeyen ürünün kârı hesaplanamaz.
+    // Güncellemede null ise dokunulmaz (stok girişleri ortalamayı arada değiştirmiş olabilir); ama kayıtlı maliyet de yoksa istenir.
+    // Pasif ürün satılamadığı için ondan istenmez.
     public async Task<IslemSonucu<Urun>> KaydetAsync(Urun urun, decimal? alisFiyati = null)
     {
         if (YetkiHatasi(Yetki.UrunDuzenle) is string yetkiHatasi) return IslemSonucu<Urun>.Hata(yetkiHatasi);
@@ -56,13 +58,15 @@ public class UrunServisi : ServisBase
         var hatalar = new List<string>();
         if (urun.UrunKodu.Length == 0) hatalar.Add("Ürün kodu boş olamaz.");
         if (urun.Ad.Length == 0) hatalar.Add("Ürün adı boş olamaz.");
-        if (alisFiyati is < 0) hatalar.Add("Alış fiyatı negatif olamaz.");
         if (urun.ListeFiyati <= 0) hatalar.Add("Liste fiyatı sıfırdan büyük olmalı.");
         if (!GecerliKdvOranlari.Contains(urun.KdvOrani)) hatalar.Add("KDV oranı 0, 1, 10 veya 20 olmalı.");
         if (urun.KritikStok < 0) hatalar.Add("Kritik stok negatif olamaz.");
         if (urun.KategoriId <= 0) hatalar.Add("Kategori seçilmeli.");
 
         int id = urun.Id;
+        if (alisFiyati is < 0) hatalar.Add("Alış fiyatı negatif olamaz.");
+        else if (urun.AktifMi && (alisFiyati ?? (id == 0 ? 0 : (await _urunler.GetirAsync(id))?.AlisFiyati)) == 0)
+            hatalar.Add("Alış fiyatı (maliyet) girilmeli.");
         if (await _urunler.VarMiAsync(x => x.UrunKodu == urun.UrunKodu && x.Id != id))
             hatalar.Add("Bu ürün kodu kullanılıyor.");
 

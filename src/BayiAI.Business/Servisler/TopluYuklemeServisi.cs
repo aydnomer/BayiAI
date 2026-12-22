@@ -128,7 +128,7 @@ public class TopluYuklemeServisi : ServisBase
                 };
                 int baslangicStogu = (int)Sayi(s, "baslangicstogu", "Başlangıç stoğu");
 
-                decimal alisFiyati = Sayi(s, "alisfiyati", "Alış fiyatı");   // Boş bırakılabilir (0: bilinmiyor)
+                decimal alisFiyati = Sayi(s, "alisfiyati", "Alış fiyatı");   // Boşsa 0 olur, ürün servisi reddeder
 
                 var sonuc = await _urunServisi.KaydetAsync(urun, alisFiyati);
                 if (!sonuc.Basarili)

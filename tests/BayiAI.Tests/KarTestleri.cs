@@ -147,6 +147,32 @@ public class KarTestleri
         Assert.False((await _kar.RaporAsync(new DateTime(2026, 11, 1), new DateTime(2026, 11, 30))).Basarili);
     }
 
+    // Yeni üründe maliyet zorunlu; eski ürün düzenlenirken de kayıtlı maliyet yoksa istenir. Pasif üründen istenmez.
+    [Fact]
+    public async Task UrunKaydet_AlisFiyatiZorunlu()
+    {
+        GirisYap(KullaniciRolu.Admin);
+        var urunler = new SahteRepository<Urun>();
+        urunler.Kayitlar.Add(_su);
+        var servis = new UrunServisi(urunler, new SahteRepository<StokHareket>(),
+                                     new IslemLogServisi(new SahteRepository<IslemLog>(), _oturum, _saat), _oturum, _saat);
+        Urun Yeni() => new() { UrunKodu = "CAY-1", Ad = "Çay", ListeFiyati = 200, KdvOrani = 20, KategoriId = 1 };
+
+        foreach (decimal? fiyat in new decimal?[] { null, 0m })
+        {
+            var sonuc = await servis.KaydetAsync(Yeni(), fiyat);
+            Assert.False(sonuc.Basarili);
+            Assert.Contains("Alış fiyatı", sonuc.Mesaj);
+        }
+        Assert.True((await servis.KaydetAsync(Yeni(), 120)).Basarili);
+        Assert.Equal(120m, urunler.Kayitlar[^1].AlisFiyati);
+
+        Urun eski = TestYardimci.IdVer(new Urun { UrunKodu = "SU-05", Ad = "Su", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, 1);
+        Assert.False((await servis.KaydetAsync(eski)).Basarili);
+        eski.AktifMi = false;
+        Assert.True((await servis.KaydetAsync(eski)).Basarili);
+    }
+
     // Kart kaydederken alış fiyatı verilmezse (null) stok girişiyle oluşan ortalama korunur.
     [Fact]
     public async Task UrunKaydet_AlisFiyatiVerilmezse_OrtalamaKorunur()

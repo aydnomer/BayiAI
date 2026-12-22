@@ -115,7 +115,7 @@ Yalnızca yerel modeli kullanmak için `appsettings.json` içinde `Saglayici` de
 dotnet test tests/BayiAI.Tests
 ```
 
-341 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
+342 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
 
 > `appsettings.json` dosyası `.gitignore` içindedir. Bağlantı dizesi ve API anahtarı depoya yüklenmez.
 
