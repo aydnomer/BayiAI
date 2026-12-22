@@ -73,7 +73,8 @@ public class CariKontrol : TemelKontrol
         Sutun(_gvEkstre, nameof(EkstreSatiri.Borc), "Borç (TL)", "N2", toplam: true);
         Sutun(_gvEkstre, nameof(EkstreSatiri.Alacak), "Alacak (TL)", "N2", toplam: true);
         Sutun(_gvEkstre, nameof(EkstreSatiri.Bakiye), "Bakiye (TL)", "N2");
-        _gvEkstre.Columns[nameof(EkstreSatiri.Aciklama)].Width = 260;
+        _gvEkstre.Columns[nameof(EkstreSatiri.Tarih)].Width = 125;   // Saat de sığsın
+        _gvEkstre.Columns[nameof(EkstreSatiri.Aciklama)].Width = 210;
         _gvEkstre.OptionsCustomization.AllowSort = false;   // Yürüyen bakiye tarih sırasıyla anlamlı
         EksiKirmizi(_gvEkstre, nameof(EkstreSatiri.Bakiye));
 
@@ -228,34 +229,46 @@ public class CariKontrol : TemelKontrol
         };
         if (kaydet.ShowDialog(FindForm()) != DialogResult.OK) return;
 
-        var ekstre = _ekstre;
         try
         {
-            using var sistem = new PrintingSystem();
-            using var link = new PrintableComponentLink(sistem) { Component = _gridEkstre, Landscape = true };
-            link.CreateReportHeaderArea += (_, e) =>
-            {
-                float genislik = e.Graph.ClientPageSize.Width;
-                e.Graph.StringFormat = new BrickStringFormat(DevExpress.Drawing.DXStringAlignment.Near, DevExpress.Drawing.DXStringAlignment.Near);
-                e.Graph.Font = Yazi(14F, FontStyle.Bold);
-                e.Graph.DrawString($"Cari Hesap Ekstresi: {ekstre.BayiUnvan}", Color.Black,
-                                   new RectangleF(0, 0, genislik, 30), BorderSide.None);
-                e.Graph.Font = Yazi(10F);
-                e.Graph.DrawString($"Dönem: {ekstre.Baslangic:dd.MM.yyyy} - {ekstre.Bitis:dd.MM.yyyy}     " +
-                                   $"Devir: {ekstre.Devir:N2} TL     Borç: {ekstre.ToplamBorc:N2} TL     " +
-                                   $"Alacak: {ekstre.ToplamAlacak:N2} TL     Son bakiye: {ekstre.SonBakiye:N2} TL",
-                                   Color.Black, new RectangleF(0, 32, genislik, 22), BorderSide.None);
-                e.Graph.DrawString($"Düzenlenme: {DateTime.Now:dd.MM.yyyy HH:mm}", Color.DimGray,
-                                   new RectangleF(0, 54, genislik, 20), BorderSide.None);
-            };
-            link.CreateDocument();
-            link.ExportToPdf(kaydet.FileName);
+            EkstrePdfYaz(_ekstre, kaydet.FileName);
             Bilgi("Ekstre PDF'e aktarıldı:\n" + kaydet.FileName);
         }
         catch (Exception ex)
         {
             Hata("PDF dosyası yazılamadı (dosya açık olabilir):\n" + ex.GetBaseException().Message);
         }
+    }
+
+    // Ekstre tablosunu, üstünde bayi ve dönem özetiyle PDF dosyasına yazar.
+    private void EkstrePdfYaz(CariEkstre ekstre, string dosyaYolu)
+    {
+        using var sistem = new PrintingSystem();
+        using var link = new PrintableComponentLink(sistem) { Component = _gridEkstre, Landscape = true };
+        link.CreateReportHeaderArea += (_, e) =>
+        {
+            float genislik = e.Graph.ClientPageSize.Width;
+            float y = 0;
+            e.Graph.StringFormat = new BrickStringFormat(DevExpress.Drawing.DXStringAlignment.Near, DevExpress.Drawing.DXStringAlignment.Near);
+
+            // Satırı yazar ve altına geçer. Yükseklik sabit değil, yazıdan ölçülür:
+            // Sabit yükseklikte yazı, ekran ölçeği %100'den büyük bilgisayarlarda yarım çıkıyordu.
+            void Satir(string metin, Font font, Color renk)
+            {
+                e.Graph.Font = font;
+                float yukseklik = (float)Math.Ceiling(e.Graph.MeasureString(metin, (int)genislik).Height * 1.15F);
+                e.Graph.DrawString(metin, renk, new RectangleF(0, y, genislik, yukseklik), BorderSide.None);
+                y += yukseklik;
+            }
+
+            Satir($"Cari Hesap Ekstresi: {ekstre.BayiUnvan}", Yazi(14F, FontStyle.Bold), Color.Black);
+            Satir($"Dönem: {ekstre.Baslangic:dd.MM.yyyy} - {ekstre.Bitis:dd.MM.yyyy}     " +
+                  $"Devir: {ekstre.Devir:N2} TL     Borç: {ekstre.ToplamBorc:N2} TL     " +
+                  $"Alacak: {ekstre.ToplamAlacak:N2} TL     Son bakiye: {ekstre.SonBakiye:N2} TL", Yazi(10F), Color.Black);
+            Satir($"Düzenlenme: {DateTime.Now:dd.MM.yyyy HH:mm}", Yazi(10F), Color.DimGray);
+        };
+        link.CreateDocument();
+        link.ExportToPdf(dosyaYolu);
     }
 
     // Sol listedeki bir bayi.
