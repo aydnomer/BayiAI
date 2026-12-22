@@ -51,7 +51,7 @@ public static class ServisKurulumu
                 return ollama;
 
             var gemini = new GeminiServisi(
-                new HttpClient { Timeout = TimeSpan.FromSeconds(20) },   // Gemini 20 sn içinde cevap vermezse hızlıca yerel modele geç
+                new HttpClient { Timeout = TimeSpan.FromSeconds(40) },   // Gemini 40 sn (hesap yaparken süre uzayabilir) içinde cevap vermezse hızlıca yerel modele geç
                 ayarlar["YapayZeka:ApiAnahtari"] ?? "",
                 ayarlar["YapayZeka:Model"] ?? GeminiServisi.VarsayilanModel,
                 yedekModeller.Count > 0 ? yedekModeller : null);

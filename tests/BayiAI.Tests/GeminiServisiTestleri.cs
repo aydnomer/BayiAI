@@ -97,6 +97,7 @@ public class GeminiServisiTestleri
         // Anahtar adreste (URL) OLMAMALI.
         Assert.DoesNotContain("test-anahtar", gonderici.SonIstek.RequestUri.ToString());
         Assert.Contains("system_instruction", gonderici.SonGovde);
+        Assert.Contains("code_execution", gonderici.SonGovde);   // Hesapları kod çalıştırarak yapsın
         Assert.Contains("Merhaba", gonderici.SonGovde);
     }
 
@@ -213,13 +214,14 @@ public class GeminiServisiTestleri
     }
 
     [Fact]
-    public async Task HataliIstek400_TekrarYok_TekIstek()
+    public async Task HataliIstek400_KodCalistirmaAraciOlmadanBirKezDahaDenenir_SonraDurur()
     {
         var gonderici = new SiraliSahteGonderici().Ekle(Ana, HttpStatusCode.BadRequest);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Olustur(gonderici).SorAsync("t", "m"));
 
-        Assert.Equal([Ana], gonderici.IstenenModeller);
+        // İlk istek araçlı, ikincisi araçsız; yedek modellere geçilmez.
+        Assert.Equal([Ana, Ana], gonderici.IstenenModeller);
     }
 
     [Fact]

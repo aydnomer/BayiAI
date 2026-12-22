@@ -135,13 +135,13 @@ public static class AsistanVeriMetni
     }
 
     // Önceki soru ve cevaplar. Uzun cevap kısaltılır; metin gereksiz büyümesin.
-    public const int MaksGecmis = 4;
-    private const int MaksGecmisCevap = 800;
+    public const int MaksGecmis = 10;
+    private const int MaksGecmisCevap = 4000;
 
     public static void GecmisEkle(StringBuilder sb, IReadOnlyList<SoruCevap> gecmis)
     {
         if (gecmis.Count == 0) return;
-        sb.AppendLine("ÖNCEKİ KONUŞMA (sadece soruyu anlamak için; rakamları aşağıdaki güncel verilerden al):");
+        sb.AppendLine("ÖNCEKİ KONUŞMA (devam sorularında buradan devam et; firmanın rakamlarını aşağıdaki güncel verilerden al):");
         foreach (var g in gecmis.TakeLast(MaksGecmis))
         {
             sb.AppendLine($"Kullanıcı: {g.Soru}");

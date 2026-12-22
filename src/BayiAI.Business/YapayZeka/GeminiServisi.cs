@@ -106,6 +106,8 @@ public class GeminiServisi : IYapayZekaServisi
                 ["role"] = "user",
                 ["parts"] = new JsonArray(new JsonObject { ["text"] = kullaniciMesaji })
             }),
+            // Kod çalıştırma: Gemini hesabı kafadan değil, Google tarafında küçük bir program çalıştırarak yapar; sonuç hatasız olur.
+            ["tools"] = new JsonArray(new JsonObject { ["code_execution"] = new JsonObject() }),
             ["generationConfig"] = new JsonObject { ["thinkingConfig"] = new JsonObject { ["thinkingBudget"] = 0 } }
         };
 
@@ -185,6 +187,14 @@ public class GeminiServisi : IYapayZekaServisi
                     // Google geçersiz anahtar için 403 değil 400 döner ("API_KEY_INVALID"): Kullanıcıya doğru nedeni söyle.
                     bool anahtarGecersiz = json.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)
                                            || json.Contains("API key not valid", StringComparison.OrdinalIgnoreCase);
+                    // Model kod çalıştırmayı desteklemiyorsa istek 400 döner: Aracı çıkarıp aynı modele bir kez daha sor.
+                    if (!anahtarGecersiz && govde is JsonObject aracli && aracli.ContainsKey("tools"))
+                    {
+                        var aracsiz = (JsonObject)aracli.DeepClone();
+                        aracsiz.Remove("tools");
+                        govde = aracsiz;
+                        continue;
+                    }
                     throw new InvalidOperationException(anahtarGecersiz ? AnahtarGecersizMesaji : HataliIstekMesaji);
                 }
 

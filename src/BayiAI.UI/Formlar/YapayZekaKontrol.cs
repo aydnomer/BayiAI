@@ -9,7 +9,7 @@ using static BayiAI.UI.Altyapi.Gorunum;
 namespace BayiAI.UI.Formlar;
 
 // Yapay zeka asistanı ekranı.
-// Üstte serbest soru (programın özet verilerine bakarak cevaplar, önceki soruları hatırlar), altında bayi seçip risk yorumu
+// Üstte serbest soru (firma verileri, hesaplama, yazı ve genel sorular; önceki soruları hatırlar), altında bayi seçip risk yorumu
 // veya gelecek ay sipariş tahmini. Cevap sağdaki kutuda görünür. Yapay zeka hiçbir kaydı değiştiremez.
 public class YapayZekaKontrol : TemelKontrol
 {
@@ -41,7 +41,7 @@ public class YapayZekaKontrol : TemelKontrol
     {
         // --- Serbest soru
         _txtSoru.Properties.MaxLength = YapayZekaAsistani.MaksSoruUzunlugu;
-        _txtSoru.Properties.NullValuePrompt = "Sorunuzu yazın. Örnek: Bu ay en çok satan ürünler hangileri?";
+        _txtSoru.Properties.NullValuePrompt = "Soru sorun, hesap yaptırın veya yazı yazdırın. Örnek: 25 koli kola %10 iskontoyla KDV dahil ne tutar?";
         _txtSoru.Properties.NullValuePromptShowForEmptyValue = true;
         _txtSoru.Properties.Appearance.Font = Yazi(10.5F);
         _txtSoru.Properties.Appearance.Options.UseFont = true;

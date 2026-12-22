@@ -270,6 +270,24 @@ public class YapayZekaAsistaniTestleri
         Assert.Equal(AiIslemTipi.DogalDilSorgu, Assert.Single(_aiIslemleri.Kayitlar).IslemTipi);
     }
 
+    // Ürün fiyatı herkese, alış fiyatı sadece kârı görebilene gider.
+    [Theory]
+    [InlineData(KullaniciRolu.Satis, false)]
+    [InlineData(KullaniciRolu.Muhasebe, true)]
+    [InlineData(KullaniciRolu.Admin, true)]
+    public async Task SoruSor_ListeFiyatiGider_AlisFiyatiYetkiyeBagli(KullaniciRolu rol, bool alisGider)
+    {
+        _su.AlisFiyatiBelirle(63.25m);
+        GirisYap(rol);
+
+        var sonuc = await _asistan.SoruSorAsync("10 tane su kaç lira eder?");
+
+        Assert.True(sonuc.Basarili, sonuc.Mesaj);
+        Assert.Contains("liste fiyatı: 100,00 TL + %20 KDV", _ai.SonMesaj);
+        Assert.Equal(alisGider, _ai.SonMesaj!.Contains("63,25"));
+        Assert.Equal(!alisGider, _ai.SonMesaj!.Contains("YETKİ SINIRI: Bu kullanıcı kâr"));
+    }
+
     // Yerel modelin cevabı uyarıyla gösterilir; Gemini cevabına uyarı eklenmez.
     [Theory]
     [InlineData("Yerel model (Ollama) (neden: Gemini - zamanında cevap vermedi.)", true)]

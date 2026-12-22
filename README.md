@@ -25,6 +25,7 @@ BayiAI, ürünlerini bayiler üzerinden satan üretici ve toptancı firmalar iç
   - Sipariş tahmini: miktarları program hesaplar (son 3 ayın ağırlıklı ortalaması), yapay zeka yorumlar
   - Bayi risk yorumu: risk seviyesini program belirler (limit doluluğu ve vadesi geçen borç), yapay zeka yorumlar
   - Doğal dille sorgu ("bu ay en çok borcu olan 5 bayi"); soru mikrofonla da sorulabilir
+  - Genel asistan: hesaplama (iskonto, KDV, kâr), öneri, mesaj yazma ve genel sorular; firma rakamları yalnızca programdan alınır
   - Gemini'ye ulaşılamazsa bilgisayardaki yerel model (Ollama) devreye girer
 
 ## Ekran görüntüleri
@@ -115,7 +116,7 @@ Yalnızca yerel modeli kullanmak için `appsettings.json` içinde `Saglayici` de
 dotnet test tests/BayiAI.Tests
 ```
 
-352 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
+355 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
 
 > `appsettings.json` dosyası `.gitignore` içindedir. Bağlantı dizesi ve API anahtarı depoya yüklenmez.
 

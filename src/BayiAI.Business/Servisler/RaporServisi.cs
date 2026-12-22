@@ -35,7 +35,8 @@ public record UrunSatisOzeti(string UrunKodu, string UrunAd, int Miktar, decimal
 public record BayiRiskSatiri(int BayiId, string Unvan, decimal Bakiye, decimal VadesiGecen, decimal RiskLimiti, decimal? DolulukYuzde);
 
 // Stok durum raporunun bir satırı. KritikMi: Stok, kritik seviyede veya altında mı?
-public record UrunStokSatiri(string UrunKodu, string UrunAd, string Birim, int StokMiktari, int KritikStok)
+public record UrunStokSatiri(string UrunKodu, string UrunAd, string Birim, int StokMiktari, int KritikStok,
+                             decimal ListeFiyati = 0, decimal KdvOrani = 0, decimal? AlisFiyati = null)
 {
     public bool KritikMi => StokMiktari <= KritikStok;
 }
@@ -152,11 +153,14 @@ public class RaporServisi : ServisBase
     {
         if (YetkiHatasi(Yetki.Raporlar) is string hata) return IslemSonucu<List<UrunStokSatiri>>.Hata(hata);
 
+        // Alış fiyatı sadece kârı görebilen kullanıcıya verilir; diğerlerinde boş kalır.
+        bool alisGorur = YetkiHatasi(Yetki.KarGoruntule) is null;
         var urunler = await _urunler.ListeleAsync(x => x.AktifMi);
         var liste = urunler
             .OrderByDescending(x => x.StokMiktari)
             .ThenBy(x => x.UrunKodu)
-            .Select(x => new UrunStokSatiri(x.UrunKodu, x.Ad, x.Birim, x.StokMiktari, x.KritikStok))
+            .Select(x => new UrunStokSatiri(x.UrunKodu, x.Ad, x.Birim, x.StokMiktari, x.KritikStok, x.ListeFiyati, x.KdvOrani,
+                                              alisGorur && x.AlisFiyati > 0 ? x.AlisFiyati : null))
             .ToList();
 
         return IslemSonucu<List<UrunStokSatiri>>.Basari(liste);
