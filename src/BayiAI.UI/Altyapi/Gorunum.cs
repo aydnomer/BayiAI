@@ -110,6 +110,40 @@ public static class Gorunum
         return lbl;
     }
 
+    // Dar ekranda sığmayan üst çubuk düğmeleri kesilmesin: Çubuk alt satıra geçer, bulunduğu satır o kadar yükselir.
+    // Sadece tek sütunlu yerleşimin sabit yükseklikli satırındaki, soldan sağa dizilen çubuklara uygulanır.
+    public static void CubuklariSarmala(Control kok)
+    {
+        foreach (Control c in kok.Controls) CubuklariSarmala(c);
+
+        if (kok is not FlowLayoutPanel { Dock: DockStyle.Fill, WrapContents: false, FlowDirection: FlowDirection.LeftToRight } cubuk) return;
+        if (cubuk.Parent is not TableLayoutPanel { ColumnCount: 1 } tablo) return;
+        int sira = tablo.GetRow(cubuk);
+        if (sira < 0 || sira >= tablo.RowStyles.Count || tablo.RowStyles[sira].SizeType != SizeType.Absolute) return;
+
+        var satir = tablo.RowStyles[sira];
+        float enAz = satir.Height;
+        cubuk.WrapContents = true;
+        bool bekliyor = false;
+        void Ayarla()
+        {
+            bekliyor = false;
+            if (cubuk.IsDisposed || cubuk.Width <= 0) return;
+            var gorunenler = cubuk.Controls.Cast<Control>().Where(c => c.Visible).ToList();
+            if (gorunenler.Count == 0) return;
+            float gereken = Math.Max(enAz, gorunenler.Max(c => c.Bottom + c.Margin.Bottom) + cubuk.Padding.Bottom);
+            if (Math.Abs(satir.Height - gereken) > 1) satir.Height = gereken;
+        }
+        // Pencere boyutu veya düğmelerin görünürlüğü değişince. BeginInvoke: Önce düğmeler yerine otursun, sonra ölçülsün.
+        cubuk.Layout += (_, _) =>
+        {
+            if (bekliyor || !cubuk.IsHandleCreated) return;
+            bekliyor = true;
+            cubuk.BeginInvoke(Ayarla);
+        };
+        cubuk.PerformLayout();
+    }
+
     // Filtre çubuğundaki küçük etiket ("Başlangıç", "Bitiş"...).
     public static LabelControl FiltreEtiketi(string metin)
     {
