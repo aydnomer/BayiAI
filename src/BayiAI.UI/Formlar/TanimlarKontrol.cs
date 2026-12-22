@@ -125,7 +125,7 @@ public class TanimlarKontrol : TemelKontrol
     {
         var icerik = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 10, 14, 10) };
 
-        var butonlar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(0, 10, 0, 0) };
+        var butonlar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 62, Padding = new Padding(0, 10, 0, 0) };
         butonlar.Controls.Add(Buton("Yeni", (_, _) => yeni(), 90));
         butonlar.Controls.Add(Buton("Kaydet", async (_, _) => await kaydet(), 90));
         butonlar.Controls.Add(Buton("Sil", async (_, _) => await sil(), 90));

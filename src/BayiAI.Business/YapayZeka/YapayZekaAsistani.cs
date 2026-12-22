@@ -87,7 +87,7 @@ public class YapayZekaAsistani : ServisBase
             "En sona 'Öneri:' ile başlayan tek cümlelik bir öneri yaz.";
 
         string baslik = $"Risk seviyesi: {seviye}\nBakiye: {TL(risk.Bakiye)}  |  Vadesi geçen: {TL(risk.VadesiGecen)}  |  Limit: " +
-                        (bayi.RiskLimiti > 0 ? $"{TL(bayi.RiskLimiti)} (%{(risk.DolulukYuzde ?? 0).ToString("0.#", Tr)} dolu)" : "limitsiz");
+                        (bayi.RiskLimiti > 0 ? $"{TL(bayi.RiskLimiti)} (%{Math.Max(0, risk.DolulukYuzde ?? 0).ToString("0.#", Tr)} dolu)" : "limitsiz");
         return YorumEkle(baslik, await SorVeKaydetAsync(AiIslemTipi.RiskYorumu, talimat, sb.ToString()));
     }
 
@@ -144,7 +144,8 @@ public class YapayZekaAsistani : ServisBase
             // Ayın ilk yarısındaysak bu ayın verisi eksiktir; hesaba katmıyoruz.
             int oneri = TahminHesapla(Simdi.Day < 15 ? miktarlar.SkipLast(1) : miktarlar);
             string stokNotu = (urun?.StokMiktari ?? 0) < oneri ? " (stok yetersiz)" : "";
-            oneriler.Add($"{urun?.UrunKodu} {urun?.Ad}: {oneri} {urun?.Birim}{stokNotu}");
+            if (oneri > 0)   // Son 3 ayda hiç alınmayan ürün öneri listesini kalabalıklaştırmasın
+                oneriler.Add($"{urun?.UrunKodu} {urun?.Ad}: {oneri} {urun?.Birim}{stokNotu}");
 
             sb.AppendLine($"- {urun?.UrunKodu} {urun?.Ad} ({urun?.Birim}) | {string.Join(", ", aylikMiktarlar)} | Depo stoğu: {urun?.StokMiktari} | Hesaplanan öneri: {oneri}{stokNotu}");
         }
@@ -155,6 +156,7 @@ public class YapayZekaAsistani : ServisBase
             "En fazla 4 kısa cümleyle yorumla: hangi ürünün talebi artıyor veya azalıyor, hangi ürünün deposu yetersiz. " +
             "Ürün listesini ve aylık miktarları tekrar yazma. Listede olmayan üründen söz etme, rakam uydurma.";
 
+        if (oneriler.Count == 0) oneriler.Add("Son 3 ayda siparişi olmadığı için öneri yok.");
         string baslik = $"{AyAdi(sonrakiAy)} için önerilen sipariş (son 3 ayın ağırlıklı ortalaması):\n" + string.Join("\n", oneriler);
         return YorumEkle(baslik, await SorVeKaydetAsync(AiIslemTipi.SiparisTahmini, talimat, sb.ToString()));
     }
