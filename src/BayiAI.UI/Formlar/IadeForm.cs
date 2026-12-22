@@ -120,6 +120,10 @@ public class IadeForm : TemelForm
 
     private async Task KaydetAsync()
     {
+        // Eksik bilgi varsa onay sorulmadan önce söylenir.
+        if (_spnTutar.Value <= 0) { Hata("Tutar sıfırdan büyük olmalı."); return; }
+        if (string.IsNullOrWhiteSpace(_txtAciklama.Text)) { Hata("İade açıklaması yazılmalı."); return; }
+
         var urun = _lkpUrun.GetSelectedDataRow() as IadeUrunu;
         int miktar = (int)_spnMiktar.Value;
         string stokNotu = urun is null ? "Stok değişmeyecek (fiyat farkı)." : $"{miktar} {urun.Birim} {urun.Ad} depoya geri girecek.";
