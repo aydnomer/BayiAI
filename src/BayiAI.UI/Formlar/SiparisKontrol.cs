@@ -244,7 +244,8 @@ public class SiparisKontrol : TemelKontrol
         }
         try
         {
-            var sonuc = await Servis<SiparisServisi>().KalemleriAsync(s.Id);
+            var sonuc = await AyriBaglantiyla((SiparisServisi x) => x.KalemleriAsync(s.Id));
+            if (IsDisposed || Secili()?.Id != s.Id) return;   // Beklerken başka satıra geçildi: Eski cevabı gösterme
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
             _gridKalemler.DataSource = sonuc.Veri;
             _grpKalemler.Text = $"Sipariş kalemleri: {s.SiparisNo} • {s.Bayi}";

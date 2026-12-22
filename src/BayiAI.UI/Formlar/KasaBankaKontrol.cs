@@ -131,7 +131,8 @@ public class KasaBankaKontrol : TemelKontrol
 
         try
         {
-            var sonuc = await Servis<TahsilatServisi>().KasaHareketleriAsync(hesap.Id);
+            var sonuc = await AyriBaglantiyla((TahsilatServisi x) => x.KasaHareketleriAsync(hesap.Id));
+            if (IsDisposed || (_gvHesaplar.GetFocusedRow() as KasaBakiyeSatiri)?.Id != hesap.Id) return;   // Beklerken başka hesaba geçildi
             if (!sonuc.Basarili) { Hata(sonuc.Mesaj); return; }
             _gridHareketler.DataSource = sonuc.Veri;
             _grpHareketler.Text = $"Hareketler: {hesap.Ad} ({sonuc.Veri!.Count} işlem)";

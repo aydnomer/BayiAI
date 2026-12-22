@@ -26,7 +26,9 @@ public class TemelKontrol : XtraUserControl
         Olcekleme.KodlaKurulanaUygula(this);
         base.OnLoad(e);
         // Ekranın Load olayında kurulan parçalar da dahil: Düğme renkleri ve tablo stili (Designer ekranları dahil).
-        if (!DesignMode) Gorunum.Guzellestir(this);
+        if (DesignMode) return;
+        Gorunum.Guzellestir(this);
+        Gorunum.CubuklariSarmala(this);
     }
 
     // Giriş yapan kullanıcı. Program boyunca tek (Singleton), doğrudan ana depodan alınır.
@@ -45,6 +47,14 @@ public class TemelKontrol : XtraUserControl
     {
         _kapsam?.Dispose();
         _kapsam = null;
+    }
+
+    // Tek seferlik okuma için ayrı bağlantı. Satır seçimi gibi peş peşe gelen olaylarda kullanılır:
+    // Aynı bağlantı (DbContext) aynı anda iki sorgu çalıştıramaz, hızlı satır değiştirmede hata verirdi.
+    protected static async Task<TSonuc> AyriBaglantiyla<TServis, TSonuc>(Func<TServis, Task<TSonuc>> oku) where TServis : notnull
+    {
+        using var kapsam = Program.Servisler.CreateScope();
+        return await oku(kapsam.ServiceProvider.GetRequiredService<TServis>());
     }
 
     // Ekran kapanınca (ana ekranda başka menüye geçilince) bağlantıyı kapat.
