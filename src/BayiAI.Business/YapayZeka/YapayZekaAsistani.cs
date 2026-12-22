@@ -75,14 +75,29 @@ public class YapayZekaAsistani : ServisBase
             sb.AppendLine($"- {AyAdi(ay)}: {ayinSiparisleri.Count} sipariş, {TL(ayinSiparisleri.Sum(s => s.GenelToplam))}");
         }
 
+        // RAKAMLARI VE SEVİYEYİ PROGRAM YAZAR, yapay zeka sadece yorumlar. Neden? Seviye her seferinde aynı kurala göre
+        // çıksın ve ekrandaki rakamlar kesin doğru olsun; hangi model cevap verirse versin (Gemini veya küçük yerel model).
+        string seviye = RiskSeviyesi(risk.VadesiGecen, risk.DolulukYuzde);
+        sb.AppendLine($"Programın hesapladığı risk seviyesi: {seviye}");
+
         const string talimat =
             "Sen bir toptan satış firmasında çalışan finans ve risk asistanısın. Türkçe yaz. " +
-            "Sana bir bayinin cari ve sipariş verileri verilecek. En fazla 5 kısa madde halinde riskini yorumla: " +
-            "borç durumu, limit doluluğu, vadesi geçen borç ve sipariş eğilimi. " +
-            "Sadece verilen rakamlara dayan, rakam uydurma. " +
-            "En sonda 'Risk seviyesi: Düşük / Orta / Yüksek' ve 'Öneri:' ile başlayan tek cümlelik bir öneri yaz.";
+            "Sana bir bayinin cari ve sipariş verileri verilecek. Bu bayinin borç durumunu ve sipariş eğilimini en fazla 4 kısa cümleyle yorumla. " +
+            "Sadece verilen rakamlara dayan, rakam uydurma. Risk seviyesini program hesapladı; seviyeyi değiştirme. " +
+            "En sona 'Öneri:' ile başlayan tek cümlelik bir öneri yaz.";
 
-        return await SorVeKaydetAsync(AiIslemTipi.RiskYorumu, talimat, sb.ToString());
+        string baslik = $"Risk seviyesi: {seviye}\nBakiye: {TL(risk.Bakiye)}  |  Vadesi geçen: {TL(risk.VadesiGecen)}  |  Limit: " +
+                        (bayi.RiskLimiti > 0 ? $"{TL(bayi.RiskLimiti)} (%{(risk.DolulukYuzde ?? 0).ToString("0.#", Tr)} dolu)" : "limitsiz");
+        return YorumEkle(baslik, await SorVeKaydetAsync(AiIslemTipi.RiskYorumu, talimat, sb.ToString()));
+    }
+
+    // Risk kuralı:  Limitin %80'i dolduysa → Yüksek.  Limitin yarısı dolu ve vadesi geçmiş borç varsa → Yüksek.
+    // Sadece biri varsa → Orta.  Hiçbiri yoksa → Düşük.  (Limitsiz bayide doluluk null gelir, 0 sayılır.)
+    public static string RiskSeviyesi(decimal vadesiGecen, decimal? dolulukYuzde)
+    {
+        decimal doluluk = dolulukYuzde ?? 0;
+        if (doluluk >= 80 || (doluluk >= 50 && vadesiGecen > 0)) return "Yüksek";
+        return doluluk >= 50 || vadesiGecen > 0 ? "Orta" : "Düşük";
     }
 
     // ---------- 2) SİPARİŞ TAHMİNİ ----------
@@ -108,6 +123,7 @@ public class YapayZekaAsistani : ServisBase
             return IslemSonucu<string>.Hata($"Bu bayinin son {AySayisi} ayda siparişi yok. Tahmin için yeterli veri bulunmuyor.");
 
         var aylar = Aylar(ilkAy).ToList();
+        var oneriler = new List<string>();   // Ekranda gösterilecek, programın hesapladığı tahmin satırları
 
         var sb = new StringBuilder();
         sb.AppendLine($"Bayi: {bayi.Unvan} ({bayi.BayiKodu})");
@@ -120,20 +136,38 @@ public class YapayZekaAsistani : ServisBase
         {
             var urun = urunGrubu.First().Kalem.Urun;
             // Her ay için o ayın toplam adedi. Sipariş olmayan ay 0 yazılır (yapay zeka boşluğu da görsün).
-            var aylikMiktarlar = aylar.Select(ay =>
-                $"{AyAdi(ay)}: {urunGrubu.Where(x => x.SiparisTarihi >= ay && x.SiparisTarihi < ay.AddMonths(1)).Sum(x => x.Kalem.Miktar)}");
+            var miktarlar = aylar.Select(ay =>
+                urunGrubu.Where(x => x.SiparisTarihi >= ay && x.SiparisTarihi < ay.AddMonths(1)).Sum(x => x.Kalem.Miktar)).ToList();
+            var aylikMiktarlar = aylar.Zip(miktarlar, (ay, miktar) => $"{AyAdi(ay)}: {miktar}");
 
-            sb.AppendLine($"- {urun?.UrunKodu} {urun?.Ad} ({urun?.Birim}) | {string.Join(", ", aylikMiktarlar)} | Depo stoğu: {urun?.StokMiktari}");
+            // Tahmini PROGRAM hesaplar, yapay zeka sadece yorumlar (rakam veya ürün uyduramasın).
+            // Ayın ilk yarısındaysak bu ayın verisi eksiktir; hesaba katmıyoruz.
+            int oneri = TahminHesapla(Simdi.Day < 15 ? miktarlar.SkipLast(1) : miktarlar);
+            string stokNotu = (urun?.StokMiktari ?? 0) < oneri ? " (stok yetersiz)" : "";
+            oneriler.Add($"{urun?.UrunKodu} {urun?.Ad}: {oneri} {urun?.Birim}{stokNotu}");
+
+            sb.AppendLine($"- {urun?.UrunKodu} {urun?.Ad} ({urun?.Birim}) | {string.Join(", ", aylikMiktarlar)} | Depo stoğu: {urun?.StokMiktari} | Hesaplanan öneri: {oneri}{stokNotu}");
         }
 
         const string talimat =
             "Sen bir toptan satış firmasında çalışan satış planlama asistanısın. Türkçe yaz. " +
-            "Sana bir bayinin ürün bazında aylık sipariş geçmişi verilecek. Tahmin istenen ay için her ürüne bir sipariş miktarı öner. " +
-            "Biçim: her ürün için bir satır, 'ÜrünKodu Ürün adı: X adet (çok kısa gerekçe)'. " +
-            "Artış/azalış eğilimini ve mevsimselliği dikkate al. Depo stoğu önerinden azsa satırın sonuna '(stok yetersiz)' ekle. " +
-            "Listede olmayan ürün önerme, rakam uydurma. En sonda en fazla 2 cümlelik genel bir yorum yaz.";
+            "Sana bir bayinin ürün bazında aylık sipariş geçmişi ve programın hesapladığı sipariş önerileri verilecek. " +
+            "En fazla 4 kısa cümleyle yorumla: hangi ürünün talebi artıyor veya azalıyor, hangi ürünün deposu yetersiz. " +
+            "Ürün listesini ve aylık miktarları tekrar yazma. Listede olmayan üründen söz etme, rakam uydurma.";
 
-        return await SorVeKaydetAsync(AiIslemTipi.SiparisTahmini, talimat, sb.ToString());
+        string baslik = $"{AyAdi(sonrakiAy)} için önerilen sipariş (son 3 ayın ağırlıklı ortalaması):\n" + string.Join("\n", oneriler);
+        return YorumEkle(baslik, await SorVeKaydetAsync(AiIslemTipi.SiparisTahmini, talimat, sb.ToString()));
+    }
+
+    // Son 3 ayın AĞIRLIKLI ORTALAMASI: En yeni ay 3, bir önceki 2, ondan önceki 1 ağırlıkla sayılır.
+    // Örnek: 10, 20, 30 → (10×1 + 20×2 + 30×3) / 6 = 23,3 → 24 (yarım koli olmaz, yukarı yuvarlanır).
+    public static int TahminHesapla(IEnumerable<int> aylikMiktarlar)
+    {
+        var son3 = aylikMiktarlar.TakeLast(3).ToList();
+        if (son3.Count == 0) return 0;
+        int agirlikliToplam = son3.Select((miktar, i) => miktar * (i + 1)).Sum();
+        int agirlikToplami = son3.Count * (son3.Count + 1) / 2;   // 3 ay için 1 + 2 + 3 = 6
+        return (int)Math.Ceiling((decimal)agirlikliToplam / agirlikToplami);
     }
 
     // ---------- 3) SERBEST SORU (DOĞAL DİL) ----------
@@ -258,6 +292,10 @@ public class YapayZekaAsistani : ServisBase
         $"- {s.UrunKodu} {s.UrunAd}: {s.StokMiktari} {s.Birim} (kritik seviye {s.KritikStok})";
 
     // ---------- ORTAK ----------
+
+    // Programın hesapladığı kısmın altına yapay zekanın yorumunu ekler. Yapay zeka hata verdiyse hata aynen döner.
+    private static IslemSonucu<string> YorumEkle(string baslik, IslemSonucu<string> yorum) =>
+        yorum.Basarili ? IslemSonucu<string>.Basari($"{baslik}\n\nYapay zekâ yorumu:\n{yorum.Veri}") : yorum;
 
     // Yapay zekaya sorar, süreyi ölçer, soruyu ve cevabı (ya da hatayı) AiIslem tablosuna yazar.
     // Hata olursa program çökmez; kullanıcıya anlaşılır bir mesaj döner.

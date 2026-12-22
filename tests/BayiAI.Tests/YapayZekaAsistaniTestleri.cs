@@ -93,13 +93,15 @@ public class YapayZekaAsistaniTestleri
     [Fact]
     public async Task RiskYorumu_BayiVerileriniGonderir_CevabiDondurur()
     {
-        _ai.Cevap = "Risk seviyesi: Düşük";
+        _ai.Cevap = "Borcu yok.";
         SiparisEkle(new DateTime(2026, 11, 10), _su, 10);   // 10 × 120 TL = 1.200 TL
 
         var sonuc = await _asistan.RiskYorumuAsync(_bayi.Id);
 
         Assert.True(sonuc.Basarili, sonuc.Mesaj);
-        Assert.Equal("Risk seviyesi: Düşük", sonuc.Veri);
+        // Seviye programdan, yorum yapay zekadan gelir.
+        Assert.StartsWith("Risk seviyesi: Düşük", sonuc.Veri);
+        Assert.EndsWith("Yapay zekâ yorumu:\nBorcu yok.", sonuc.Veri);
         // Yapay zekaya giden metinde bayi adı, risk limiti ve kasım ayının toplamı olmalı.
         Assert.Contains("Ak Ticaret", _ai.SonMesaj);
         Assert.Contains("2.000,00 TL", _ai.SonMesaj);
@@ -164,7 +166,51 @@ public class YapayZekaAsistaniTestleri
         Assert.Equal(0, _ai.SoruSayisi);
     }
 
+    // Seviye yapay zekaya bırakılmaz; kural sınırlarını tek tek deniyoruz.
+    [Theory]
+    [InlineData(0, 10, "Düşük")]
+    [InlineData(100, 10, "Orta")]
+    [InlineData(0, 50, "Orta")]
+    [InlineData(100, 50, "Yüksek")]
+    [InlineData(0, 80, "Yüksek")]
+    public void RiskSeviyesi_KuralaGoreHesaplanir(int vadesiGecen, int doluluk, string beklenen) =>
+        Assert.Equal(beklenen, YapayZekaAsistani.RiskSeviyesi(vadesiGecen, doluluk));
+
+    [Fact]
+    public void RiskSeviyesi_LimitsizBayide_SadeceVadeyeBakar()
+    {
+        Assert.Equal("Düşük", YapayZekaAsistani.RiskSeviyesi(0, null));
+        Assert.Equal("Orta", YapayZekaAsistani.RiskSeviyesi(100, null));
+    }
+
+    [Fact]
+    public async Task RiskYorumu_HesaplananSeviyeyiGonderir()
+    {
+        await _asistan.RiskYorumuAsync(_bayi.Id);
+
+        Assert.Contains("Programın hesapladığı risk seviyesi: Düşük", _ai.SonMesaj);
+    }
+
     // ---------- SİPARİŞ TAHMİNİ ----------
+
+    [Theory]
+    [InlineData(new[] { 10, 20, 30 }, 24)]        // (10 + 40 + 90) / 6 = 23,3 → yukarı
+    [InlineData(new[] { 99, 10, 20, 30 }, 24)]    // Sadece son 3 ay sayılır
+    [InlineData(new[] { 0, 0, 0 }, 0)]
+    [InlineData(new int[0], 0)]
+    public void TahminHesapla_SonUcAyinAgirlikliOrtalamasi(int[] aylar, int beklenen) =>
+        Assert.Equal(beklenen, YapayZekaAsistani.TahminHesapla(aylar));
+
+    [Fact]
+    public async Task SiparisTahmini_HesaplananOneriyiVeStokUyarisiniGonderir()
+    {
+        SiparisEkle(new DateTime(2026, 11, 5), _su, 120);   // 120 × 3 / 6 = 60, depoda 50 var
+
+        var sonuc = await _asistan.SiparisTahminiAsync(_bayi.Id);
+
+        Assert.Contains("Hesaplanan öneri: 60 (stok yetersiz)", _ai.SonMesaj);
+        Assert.Contains("SU-05 Su 5 L: 60", sonuc.Veri);   // Ekrandaki satırı program yazar
+    }
 
     [Fact]
     public async Task SiparisTahmini_UrunMiktarlariniVeStoguGonderir()
