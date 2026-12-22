@@ -46,12 +46,10 @@ public partial class UrunListeKontrol : TemelKontrol
             btnDuzenle.Text = "Alış Fiyatı Gir";
             btnDuzenle.Width = LogicalToDeviceUnits(130);
         }
-        // Yeni ürün maliyetiyle girilir; hem ürün düzenleme hem maliyet yetkisi yöneticide olduğu için ürünü o ekler.
-        bool urunEkleyebilir = Oturum.YetkiVarMi(Yetki.UrunDuzenle) && Oturum.YetkiVarMi(Yetki.KarGoruntule);
-        btnYeni.Visible = urunEkleyebilir;
+        btnYeni.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
         btnStokGiris.Visible = btnSayim.Visible = Oturum.YetkiVarMi(Yetki.StokIslem);
 
-        _btnExcelYukle.Visible = urunEkleyebilir;
+        _btnExcelYukle.Visible = Oturum.YetkiVarMi(Yetki.UrunDuzenle);
         _btnExcelYukle.Click += async (_, _) => await ExceldenYukleAsync();
 
         // Üst çubuk: Sığmayan düğme alt satıra geçer (yüksek ekran ölçeğinde sağdan taşmasın). Gizli düğmeler yer kaplamaz.

@@ -15,7 +15,7 @@ public partial class StokIslemForm : TemelForm
 {
     private readonly Urun _urun;
     private readonly StokIslemTuru _tur;
-    private readonly bool _maliyetGorur;   // Alış fiyatını sadece yönetici ve muhasebe görür
+    private readonly bool _maliyetGorur;   // Kayıtlı alış fiyatını sadece yönetici ve muhasebe görür
 
     public StokIslemForm(Urun urun, StokIslemTuru tur)
     {
@@ -23,7 +23,8 @@ public partial class StokIslemForm : TemelForm
         _urun = urun;
         _tur = tur;
         _maliyetGorur = Servis<OturumBilgisi>().YetkiVarMi(Yetki.KarGoruntule);
-        if (!_maliyetGorur) Gorunum.SatiriGizle(this, lblAlis, spnAlis, txtAciklama);
+        // Depo, gelen malın alış fiyatını yazar ama kayıtlı ortalamayı görmez: Girişte kutu boş açılır, sayımda satır gizlenir.
+        if (!_maliyetGorur && tur == StokIslemTuru.Sayim) Gorunum.SatiriGizle(this, lblAlis, spnAlis, txtAciklama);
 
         lblUrun.Text = $"{urun.UrunKodu} - {urun.Ad}";
         lblMevcut.Text = $"Sistemdeki stok: {urun.StokMiktari:N0} {urun.Birim}";
@@ -34,7 +35,7 @@ public partial class StokIslemForm : TemelForm
         {
             Text = "Stok Girişi";
             lblMiktar.Text = "Gelen miktar *";
-            lblAciklamaBilgi.Text = "Girilen miktar mevcut stoğa eklenir.";
+            lblAciklamaBilgi.Text = "Girilen miktar mevcut stoğa eklenir." + (_maliyetGorur ? "" : " Fiyat bilinmiyorsa 0 bırakın.");
             spnMiktar.Properties.MinValue = 1;
             spnMiktar.Value = 1;
             txtAciklama.Properties.NullValuePrompt = "Örnek: Fatura no, tedarikçi adı";
@@ -59,7 +60,7 @@ public partial class StokIslemForm : TemelForm
 
     // Yazılan alış fiyatı; 0 ise null (bilinmiyor). Önerilen değere dokunulmadıysa yuvarlanmamış ortalama gönderilir, ortalama kaymaz.
     private decimal? AlisFiyati() =>
-        !_maliyetGorur ? null : spnAlis.Value == Math.Round(_urun.AlisFiyati, 2) ? (_urun.AlisFiyati > 0 ? _urun.AlisFiyati : null) : spnAlis.Value > 0 ? spnAlis.Value : null;
+        spnAlis.Value <= 0 ? null : _maliyetGorur && spnAlis.Value == Math.Round(_urun.AlisFiyati, 2) ? _urun.AlisFiyati : spnAlis.Value;
 
     private async void btnKaydet_Click(object sender, EventArgs e)
     {

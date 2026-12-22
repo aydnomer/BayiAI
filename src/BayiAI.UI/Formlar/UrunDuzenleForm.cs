@@ -24,7 +24,8 @@ public partial class UrunDuzenleForm : TemelForm
         _urun = urun;
         _maliyetGorur = Servis<OturumBilgisi>().YetkiVarMi(Yetki.KarGoruntule);
         _sadeceAlis = _maliyetGorur && !Servis<OturumBilgisi>().YetkiVarMi(Yetki.UrunDuzenle);
-        if (!_maliyetGorur) Gorunum.SatiriGizle(this, lblAlis, spnAlis, cmbKdv);
+        // Depo yeni ürünün alış fiyatını yazar; kayıtlı üründe satırı görmez.
+        if (!_maliyetGorur && !YeniMi) Gorunum.SatiriGizle(this, lblAlis, spnAlis, cmbKdv);
 
         lkpKategori.Properties.DataSource = kategoriler;
         lkpKategori.Properties.DisplayMember = nameof(KategoriSecenek.Ad);
@@ -95,7 +96,7 @@ public partial class UrunDuzenleForm : TemelForm
         try
         {
             // Alış fiyatı sadece kullanıcı değiştirdiyse gönderilir; pencere açıkken yapılan stok girişinin ortalaması ezilmesin.
-            decimal? alis = !_maliyetGorur ? null : YeniMi || spnAlis.Value != Math.Round(_urun.AlisFiyati, 2) ? spnAlis.Value : null;
+            decimal? alis = YeniMi || (_maliyetGorur && spnAlis.Value != Math.Round(_urun.AlisFiyati, 2)) ? spnAlis.Value : null;
             var sonuc = await Servis<UrunServisi>().KaydetAsync(_urun, alis);
             if (!sonuc.Basarili)
             {

@@ -210,9 +210,9 @@ public class KarTestleri
         Assert.False(_oturum.YetkiVarMi(Yetki.StokIslem));
     }
 
-    // Depo maliyet giremez: Depo yeni ürün açamaz, alış fiyatı yazamaz; diğer bilgileri düzenleyip stok girebilir.
+    // Depo gelen malın ve yeni ürünün alış fiyatını yazar; ortalamayı mesajda görmez, kayıtlı maliyetin üzerine yazamaz.
     [Fact]
-    public async Task Depo_MaliyetGiremez_AmaStokGirebilir()
+    public async Task Depo_AlisFiyatiYazar_AmaMaliyetiGormez()
     {
         GirisYap(KullaniciRolu.Depo);
         var urunler = new SahteRepository<Urun>();
@@ -222,16 +222,19 @@ public class KarTestleri
                                      new IslemLogServisi(new SahteRepository<IslemLog>(), _oturum, _saat), _oturum, _saat);
         Urun Kart(int id) => TestYardimci.IdVer(new Urun { UrunKodu = $"K-{id}", Ad = "Su", ListeFiyati = 100, KdvOrani = 20, KategoriId = 1 }, id);
 
-        Assert.False((await servis.KaydetAsync(Kart(0))).Basarili);
-        Assert.False((await servis.KaydetAsync(Kart(1), 10)).Basarili);
-        Assert.False((await servis.StokGirisAsync(1, 5, null, 10)).Basarili);
-        Assert.Equal((60m, 0), (_su.AlisFiyati, _su.StokMiktari));
+        Assert.False((await servis.KaydetAsync(Kart(0))).Basarili);              // Yeni üründe maliyet zorunlu
+        Assert.True((await servis.KaydetAsync(Kart(0), 45)).Basarili);
+        Assert.Equal(45m, urunler.Kayitlar[^1].AlisFiyati);
 
+        Assert.False((await servis.KaydetAsync(Kart(1), 10)).Basarili);
         Assert.True((await servis.KaydetAsync(Kart(1))).Basarili);
-        var giris = await servis.StokGirisAsync(1, 5, null);
+        Assert.Equal(60m, _su.AlisFiyati);
+
+        await servis.StokGirisAsync(1, 100, null);                               // Fiyat bilinmiyor: Ortalama değişmez
+        var giris = await servis.StokGirisAsync(1, 100, null, 80);               // (100×60 + 100×80) / 200 = 70
         Assert.True(giris.Basarili);
-        Assert.DoesNotContain("alış", giris.Mesaj);
-        Assert.Equal((60m, 5), (_su.AlisFiyati, _su.StokMiktari));
+        Assert.DoesNotContain("ortalama", giris.Mesaj, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal((70m, 200), (_su.AlisFiyati, _su.StokMiktari));
     }
 
     // Kart kaydederken alış fiyatı verilmezse (null) stok girişiyle oluşan ortalama korunur.
