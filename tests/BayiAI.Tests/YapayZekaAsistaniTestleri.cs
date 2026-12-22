@@ -50,6 +50,9 @@ public class YapayZekaAsistaniTestleri
     private readonly SahteRepository<Fatura> _faturalar = new();
     private readonly SahteRepository<CariHareket> _cariHareketler = new();
     private readonly SahteRepository<AiIslem> _aiIslemleri = new();
+    private readonly SahteRepository<Bolge> _bolgeler = new();
+    private readonly SahteRepository<Tahsilat> _tahsilatlar = new();
+    private readonly SahteRepository<Masraf> _masraflar = new();
     private readonly OturumBilgisi _oturum = new();
     private readonly SabitSaat _saat = new(new DateTime(2026, 11, 30, 10, 0, 0));
     private readonly SahteYapayZeka _ai = new();
@@ -73,7 +76,7 @@ public class YapayZekaAsistaniTestleri
 
         _siparisler = new SahteSiparisRepository(_bayiler);
         var rapor = new RaporServisi(_siparisler, _urunler, _bayiler, _faturalar, _cariHareketler, _oturum, _saat);
-        _asistan = new YapayZekaAsistani(_ai, rapor, _siparisler, _bayiler, _aiIslemleri, _oturum, _saat);
+        _asistan = new YapayZekaAsistani(_ai, rapor, _siparisler, _bayiler, _aiIslemleri, _bolgeler, _tahsilatlar, _masraflar, _oturum, _saat);
     }
 
     private void GirisYap(KullaniciRolu rol) =>
@@ -264,6 +267,64 @@ public class YapayZekaAsistaniTestleri
         Assert.Contains("SU-05 Su 5 L: 10 adet", _ai.SonMesaj);
         Assert.Contains("Ak Ticaret", _ai.SonMesaj);
         Assert.Equal(AiIslemTipi.DogalDilSorgu, Assert.Single(_aiIslemleri.Kayitlar).IslemTipi);
+    }
+
+    // "En büyük şirket hangisi?" sorusunun cevabı: bayi ciroları yüksekten düşüğe sıralı, iptaller hariç gider.
+    [Fact]
+    public async Task SoruSor_BayiCirolariSiraliGonderilir()
+    {
+        _bolgeler.Kayitlar.Add(TestYardimci.IdVer(new Bolge { Ad = "Ege" }, 1));
+        _bayiler.Kayitlar.Add(TestYardimci.IdVer(new Bayi { BayiKodu = "BAY002", Unvan = "Büyük Gıda", VergiNo = "2222222222", BolgeId = 1 }, 2));
+        SiparisEkle(new DateTime(2026, 11, 10), _su, 10);             // Ak Ticaret: 1.200 TL
+        SiparisEkle(new DateTime(2026, 11, 11), _su, 500, iptal: true);
+        var s = new Siparis { BayiId = 2, KullaniciId = 5, SiparisNo = "SIP-2", SiparisTarihi = new DateTime(2026, 3, 5) };
+        s.KalemEkle(_su, 30, 0);                                      // Büyük Gıda: 3.600 TL
+        await _siparisler.EkleAsync(s);
+
+        await _asistan.SoruSorAsync("bizle çalışan şirketlerin arasında en büyük şirket hangisi?");
+
+        string mesaj = _ai.SonMesaj!;
+        Assert.Contains("1. Büyük Gıda | bölge: Ege | ciro: 3.600,00 TL (payı %75)", mesaj);
+        Assert.Contains("2. Ak Ticaret | bölge: Ege | ciro: 1.200,00 TL (payı %25)", mesaj);
+        Assert.Contains("- Ege: 4.800,00 TL, 2 bayi", mesaj);
+        Assert.Contains("En büyük", _ai.SonTalimat);
+    }
+
+    // Devam sorusu: Önceki konuşma gider, önceki cevapta adı geçen bayinin ayrıntısı eklenir.
+    [Fact]
+    public async Task SoruSor_DevamSorusunda_GecmisVeBayiAyrintisiGonderilir()
+    {
+        SiparisEkle(new DateTime(2026, 11, 10), _su, 10);
+
+        await _asistan.SoruSorAsync("Peki en son ne aldı?", [new SoruCevap("En büyük bayimiz?", "Ak Ticaret, 1.200 TL")]);
+        Assert.Contains("Asistan: Ak Ticaret, 1.200 TL", _ai.SonMesaj!);
+        Assert.Contains("BAYİ AYRINTISI: Ak Ticaret (BAY001)", _ai.SonMesaj!);
+
+        await _asistan.SoruSorAsync("Ticaret nasıl gidiyor?");          // Unvandaki genel kelime tek başına eşleşmesin
+        Assert.DoesNotContain("BAYİ AYRINTISI", _ai.SonMesaj!);
+
+        _bayi.Unvan = "Yıldız Gıda Ltd. Şti.";
+        await _asistan.SoruSorAsync("Peki en son ne aldı?", [new SoruCevap("En büyük bayimiz?", "Yıldız'ın cirosu en yüksek.")]);
+        Assert.Contains("BAYİ AYRINTISI: Yıldız Gıda Ltd. Şti. (BAY001)", _ai.SonMesaj!);
+    }
+
+    // Tahsilat ve masraf rakamları yalnızca bu ekranları görebilen role gider.
+    [Theory]
+    [InlineData(KullaniciRolu.Satis, false)]
+    [InlineData(KullaniciRolu.Muhasebe, true)]
+    [InlineData(KullaniciRolu.Admin, true)]
+    public async Task SoruSor_MasraflarYetkiyeGoreGonderilir(KullaniciRolu rol, bool gider)
+    {
+        GirisYap(rol);
+        _masraflar.Kayitlar.Add(new Masraf { Tarih = new DateTime(2026, 11, 5), Kategori = "Kira", Tutar = 7500 });
+        _masraflar.Kayitlar.Add(new Masraf { Tarih = new DateTime(2026, 9, 5), Kategori = "Yakıt", Tutar = 9000 });
+
+        await _asistan.SoruSorAsync("Bu ay ne kadar masraf yaptık?");
+
+        string mesaj = _ai.SonMesaj!.ReplaceLineEndings("\n");
+        // Eylül'deki yakıt bu ayın listesine karışmaz, sadece 12 aylık toplamda görünür.
+        Assert.Equal(gider, mesaj.Contains("Bu ay (Kas 2026) neye harcadık, çoktan aza (toplam 7.500,00 TL):\n- Kira: 7.500,00 TL\nSon 12 ayın"));
+        Assert.Equal(gider, mesaj.Contains("Yakıt: 9.000,00 TL"));
     }
 
     [Theory]

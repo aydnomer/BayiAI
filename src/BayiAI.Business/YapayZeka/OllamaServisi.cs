@@ -25,7 +25,11 @@ public class OllamaServisi : IYapayZekaServisi
     // süre dolunca model bellekten atılır ve sonraki soru modelin yeniden yüklenmesini (1 dakikayı bulabilir) bekler.
     public const string BellekteKalmaSuresi = "2h";
 
-    // http: Zaman aşımı dışarıda ayarlanır (yerel model yavaş olabilir: ~90 sn önerilir).
+    // num_ctx: Modelin okuyabileceği metin uzunluğu. Varsayılanı küçük; satış verileri sığmayıp baştan kesilmesin.
+    // Isıtma da aynı değeri kullanır, yoksa Ollama ilk soruda modeli yeniden yükler.
+    private const int BaglamUzunlugu = 16384;
+
+    // http: Zaman aşımı dışarıda ayarlanır (yerel model yavaş olabilir: ~180 sn önerilir).
     public OllamaServisi(HttpClient http, string? adres = null, string? model = null)
     {
         _http = http;
@@ -52,7 +56,7 @@ public class OllamaServisi : IYapayZekaServisi
                 new { role = "system", content = sistemTalimati },
                 new { role = "user", content = kullaniciMesaji }
             },
-            options = new { temperature = 0.2 }
+            options = new { temperature = 0.2, num_ctx = BaglamUzunlugu }
         };
 
         HttpResponseMessage cevap;
@@ -101,7 +105,7 @@ public class OllamaServisi : IYapayZekaServisi
     {
         try
         {
-            var govde = new { model = _model, keep_alive = BellekteKalmaSuresi };
+            var govde = new { model = _model, keep_alive = BellekteKalmaSuresi, options = new { num_ctx = BaglamUzunlugu } };
             using var cevap = await _http.PostAsync($"{_adres}/api/generate", JsonContent.Create(govde), iptal);
             return cevap.IsSuccessStatusCode;
         }

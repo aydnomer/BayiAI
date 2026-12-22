@@ -41,8 +41,8 @@ public static class ServisKurulumu
             .ToList();
         s.AddSingleton<IYapayZekaServisi>(saglayici =>
         {
-            // Yerel model daha yavaş olabilir: Zaman aşımı 90 sn.
-            var ollama = new OllamaServisi(new HttpClient { Timeout = TimeSpan.FromSeconds(90) },
+            // Yerel model daha yavaş olabilir: Zaman aşımı 180 sn.
+            var ollama = new OllamaServisi(new HttpClient { Timeout = TimeSpan.FromSeconds(180) },
                                            ayarlar["YapayZeka:Ollama:Adres"], ayarlar["YapayZeka:Ollama:Model"]);
             // Yerel modeli arka planda belleğe yükle; ilk soruda beklenmesin. Sonucu beklemiyoruz (_ =),
             // Ollama kapalıysa sessizce geçilir.

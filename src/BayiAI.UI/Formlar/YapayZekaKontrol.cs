@@ -9,16 +9,17 @@ using static BayiAI.UI.Altyapi.Gorunum;
 namespace BayiAI.UI.Formlar;
 
 // Yapay zeka asistanı ekranı.
-// Üstte serbest soru (programın özet raporlarına bakarak cevaplar), altında bayi seçip risk yorumu
+// Üstte serbest soru (programın özet verilerine bakarak cevaplar, önceki soruları hatırlar), altında bayi seçip risk yorumu
 // veya gelecek ay sipariş tahmini. Cevap sağdaki kutuda görünür. Yapay zeka hiçbir kaydı değiştiremez.
 public class YapayZekaKontrol : TemelKontrol
 {
     private static readonly string[] OrnekSorular =
     {
-        "Bu ay en çok hangi ürünler sattı?",
-        "Hangi bayilerin borcu riskli görünüyor?",
-        "Bu yılın satışları aylara göre nasıl gidiyor?",
-        "Bugün ilgilenmem gereken en önemli 3 iş ne?",
+        "En büyük bayimiz kim?",
+        "Kimin siparişi azaldı?",
+        "Bu ay en çok ne sattık?",
+        "Kimin borcu riskli?",
+        "Bugünün en önemli 3 işi ne?",
     };
 
     private readonly MemoEdit _txtSoru = new();
@@ -27,6 +28,8 @@ public class YapayZekaKontrol : TemelKontrol
     private readonly LabelControl _lblDurum;
     private readonly LabelControl _lblKarakter;
     private readonly List<SimpleButton> _butonlar = new();
+    // Bu sohbetin soruları ve cevapları (eskiden yeniye). Ekran kapanınca veya "Yeni sohbet"te silinir.
+    private readonly List<SoruCevap> _sohbet = new();
 
     // Sesli soru: Mikrofon kaydı ve düğmesi.
     private const string SesliSorMetni = "🎤 Sesli sor";
@@ -143,6 +146,7 @@ public class YapayZekaKontrol : TemelKontrol
         _lblDurum.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         var cevapAlt = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
         cevapAlt.Controls.Add(Buton("Kopyala", (_, _) => { if (_txtCevap.Text.Length > 0) Clipboard.SetText(_txtCevap.Text); }, 100));
+        cevapAlt.Controls.Add(Kayitli(Buton("Yeni sohbet", (_, _) => YeniSohbet(), 120)));
         var cevapPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
         cevapPanel.Controls.Add(_txtCevap);
         cevapPanel.Controls.Add(cevapAlt);
@@ -338,7 +342,35 @@ public class YapayZekaKontrol : TemelKontrol
         if (_kaydedici.KaydediyorMu) return;   // Ses kaydı sürerken (Ctrl+Enter ile) soru gönderilmesin
         string soru = _txtSoru.Text.Trim();
         if (soru.Length == 0) { Hata("Lütfen bir soru yazın."); return; }
-        await CalistirAsync($"Soru: {soru}", () => Servis<YapayZekaAsistani>().SoruSorAsync(soru));
+        // Önceki sorular da gönderilir: "Peki borcu ne kadar?" gibi devam soruları anlaşılsın.
+        bool oldu = await CalistirAsync(soru, () => Servis<YapayZekaAsistani>().SoruSorAsync(soru, _sohbet.ToList()));
+        // Cevap geldiyse kutu yeni soruya hazır olsun; hata olduysa soru kalsın, tekrar gönderilebilsin.
+        if (oldu && !IsDisposed) { _txtSoru.Text = ""; _txtSoru.Focus(); }
+    }
+
+    // Sohbeti sıfırlar: Yapay zeka önceki soruları artık dikkate almaz.
+    private void YeniSohbet()
+    {
+        _sohbet.Clear();
+        _txtCevap.Text = "";
+        _lblDurum.Text = "Bir soru sorun veya bayi seçip analiz isteyin.";
+        _txtSoru.Focus();
+    }
+
+    // Sohbetin tamamını yazar ve son sorunun başına kaydırır.
+    private void SohbetiGoster()
+    {
+        string Metin(SoruCevap s) => $"SORU: {s.Soru}\n\n{s.Cevap}";
+        string Satirla(string m) => m.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        const string ayrac = "\n\n────────────────────\n\n";
+        string oncekiler = Satirla(string.Concat(_sohbet.SkipLast(1).Select(s => Metin(s) + ayrac)));
+        _txtCevap.Text = oncekiler + Satirla(Metin(_sohbet[^1]));
+        // Önce en sona, sonra son sorunun başına git: Uzun cevabın başı görünür kalsın.
+        _txtCevap.SelectionStart = _txtCevap.Text.Length;
+        _txtCevap.ScrollToCaret();
+        _txtCevap.SelectionStart = oncekiler.Length;
+        _txtCevap.SelectionLength = 0;
+        _txtCevap.ScrollToCaret();
     }
 
     private async Task BayiAnaliziAsync(bool risk)
@@ -351,12 +383,11 @@ public class YapayZekaKontrol : TemelKontrol
                             () => risk ? Servis<YapayZekaAsistani>().RiskYorumuAsync(bayiId) : Servis<YapayZekaAsistani>().SiparisTahminiAsync(bayiId));
     }
 
-    // Ortak akış: Butonları kapat, "düşünüyor" yaz, cevabı göster, süreyi yaz.
-    private async Task CalistirAsync(string baslik, Func<Task<IslemSonucu<string>>> istek)
+    // Ortak akış: Butonları kapat, "düşünüyor" yaz, cevabı sohbete ekle, süreyi yaz. Cevap geldiyse true döner.
+    private async Task<bool> CalistirAsync(string baslik, Func<Task<IslemSonucu<string>>> istek)
     {
         foreach (var b in _butonlar) b.Enabled = false;
         _lblDurum.Text = $"{baslik}  •  Yapay zekâ düşünüyor...";
-        _txtCevap.Text = "";
         var sure = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -367,16 +398,19 @@ public class YapayZekaKontrol : TemelKontrol
             {
                 _lblDurum.Text = $"{baslik}  •  Cevap alınamadı.";
                 Hata(sonuc.Mesaj);
-                return;
+                return false;
             }
-            _txtCevap.Text = (sonuc.Veri ?? "").Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+            _sohbet.Add(new SoruCevap(baslik, sonuc.Veri ?? ""));
+            SohbetiGoster();
             // Cevabın hangi yapay zekadan geldiği de yazılır: "• Gemini" veya "• Yerel model (Ollama)".
             _lblDurum.Text = $"{baslik}  •  {sure.Elapsed.TotalSeconds:N1} sn  •  {Servis<YapayZekaAsistani>().SonKaynak}";
+            return true;
         }
         catch (Exception ex)
         {
             _lblDurum.Text = $"{baslik}  •  Hata oluştu.";
             Hata("Yapay zekâya ulaşılamadı:\n" + ex.GetBaseException().Message);
+            return false;
         }
         finally
         {
