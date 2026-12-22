@@ -20,7 +20,7 @@ BayiAI, ürünlerini bayiler üzerinden satan üretici ve toptancı firmalar iç
 - **İşlem kayıtları:** Kim, ne zaman, neyi değiştirdi; eski ve yeni değerleriyle
 - **Eş zamanlı kullanım:** Aynı sipariş veya ürünü iki kişi aynı anda değiştirirse ikincisi uyarılır, kayıt ezilmez
 - **Raporlar:** Yazdırılabilir / PDF fatura (önizleme penceresinden), cari ekstre, satış grafikleri (DevExpress ChartControl)
-- **Kâr:** stok girişinde ağırlıklı ortalama alış fiyatı, satış anındaki maliyet, ürün / bayi / ay bazında brüt kâr ve masraflar düşülünce net kâr
+- **Kâr:** stok girişinde ağırlıklı ortalama alış fiyatı, satış anındaki maliyet, ürün / bayi / ay bazında brüt kâr (iadeler düşülmüş) ve masraflar düşülünce net kâr
 - Sol menü kenarından fareyle genişletilip daraltılabilir, seçilen genişlik hatırlanır
 - **Yapay zeka:**
   - Sipariş tahmini: miktarları program hesaplar (son 3 ayın ağırlıklı ortalaması), yapay zeka yorumlar
@@ -117,7 +117,7 @@ Yalnızca yerel modeli kullanmak için `appsettings.json` içinde `Saglayici` de
 dotnet test tests/BayiAI.Tests
 ```
 
-355 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
+362 test; sipariş, risk limiti, stok, fatura, tahsilat, iade, yetki, giriş güvenliği ve yapay zeka hesaplarını kapsar.
 
 > `appsettings.json` dosyası `.gitignore` içindedir. Bağlantı dizesi ve API anahtarı depoya yüklenmez.
 

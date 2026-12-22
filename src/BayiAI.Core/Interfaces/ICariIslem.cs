@@ -38,6 +38,12 @@ public class IadeIslemi : ICariIslem
     private readonly decimal _tutar;
     private readonly string _aciklama;
 
+    // Kâr raporu için (isteğe bağlı): Geri gelen ürün, miktarı, KDV'siz tutar ve malın maliyeti.
+    public int? UrunId { get; init; }
+    public int? Miktar { get; init; }
+    public decimal? KdvHaric { get; init; }
+    public decimal? BirimMaliyet { get; init; }
+
     public IadeIslemi(int bayiId, decimal tutar, string aciklama)
     {
         _bayiId = bayiId;
@@ -47,5 +53,8 @@ public class IadeIslemi : ICariIslem
 
     // İade bayinin borcunu azaltır: alacak tarafına yazılır.
     public CariHareket HareketOlustur() =>
-        new(_bayiId, CariIslemTipi.Iade, borc: 0, alacak: _tutar, aciklama: _aciklama);
+        new(_bayiId, CariIslemTipi.Iade, borc: 0, alacak: _tutar, aciklama: _aciklama)
+        {
+            IadeUrunId = UrunId, IadeMiktar = Miktar, IadeKdvHaric = KdvHaric, IadeBirimMaliyet = BirimMaliyet
+        };
 }

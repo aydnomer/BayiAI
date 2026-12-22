@@ -30,7 +30,7 @@ public class BolgeConfiguration : IEntityTypeConfiguration<Bolge>
     {
         b.ToTable("Bolge");
         b.Property(x => x.Ad).HasMaxLength(50).IsRequired();
-        b.HasIndex(x => x.Ad).IsUnique();
+        b.HasIndex(x => x.Ad).IsUnique().HasFilter("[SilindiMi] = 0");   // Silinen bölgenin adı yeniden kullanılabilsin
     }
 }
 

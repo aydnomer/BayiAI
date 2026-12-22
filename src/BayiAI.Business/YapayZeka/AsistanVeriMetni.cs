@@ -115,7 +115,7 @@ public static class AsistanVeriMetni
     // Kâr rakamları: Sadece kâr görme yetkisi olan kullanıcının sorusuna eklenir.
     public static void KarEkle(StringBuilder sb, DateTime bugun, KarRaporu yil, KarRaporu buAy)
     {
-        sb.AppendLine("KÂR (KDV hariç; sevk edilen siparişler; iadeler düşülmedi). Brüt kâr = satış - ürün maliyeti, net kâr = brüt kâr - masraf:");
+        sb.AppendLine("KÂR (KDV hariç; sevk edilen siparişler; iadeler satıştan düşüldü). Brüt kâr = satış - ürün maliyeti, net kâr = brüt kâr - masraf:");
         void Ozet(string donem, KarRaporu r) => sb.AppendLine(
             $"- {donem}: satış {TL(r.Satis)}, ürün maliyeti {TL(r.Maliyet)}, brüt kâr {TL(r.BrutKar)}, masraf {TL(r.Masraf)}, NET KÂR {TL(r.NetKar)}");
         Ozet($"Bu ay ({bugun.ToString("MMM yyyy", Tr)})", buAy);

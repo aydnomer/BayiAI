@@ -28,7 +28,7 @@ public class KasaBankaConfiguration : IEntityTypeConfiguration<KasaBanka>
         b.ToTable("KasaBanka");
         b.Property(x => x.Ad).HasMaxLength(100).IsRequired();
         b.Property(x => x.Iban).HasMaxLength(34);
-        b.HasIndex(x => x.Ad).IsUnique();
+        b.HasIndex(x => x.Ad).IsUnique().HasFilter("[SilindiMi] = 0");   // Silinen hesabın adı yeniden kullanılabilsin
     }
 }
 
@@ -58,6 +58,8 @@ public class CariHareketConfiguration : IEntityTypeConfiguration<CariHareket>
         b.HasOne(x => x.Bayi).WithMany(x => x.CariHareketler).HasForeignKey(x => x.BayiId);
         b.HasOne(x => x.Fatura).WithMany().HasForeignKey(x => x.FaturaId);
         b.HasOne(x => x.Tahsilat).WithMany().HasForeignKey(x => x.TahsilatId);
+        b.HasOne<Urun>().WithMany().HasForeignKey(x => x.IadeUrunId);
+        b.Property(x => x.IadeBirimMaliyet).HasPrecision(18, 4);
     }
 }
 

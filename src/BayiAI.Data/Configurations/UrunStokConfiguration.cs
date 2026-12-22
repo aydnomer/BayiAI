@@ -20,7 +20,7 @@ public class UrunConfiguration : IEntityTypeConfiguration<Urun>
         b.Property(x => x.Birim).HasMaxLength(20).IsRequired();
         b.Property(x => x.KdvOrani).HasPrecision(5, 2);
         b.Property(x => x.AlisFiyati).HasPrecision(18, 4);   // Ortalama küsuratlı çıkabilir; yuvarlama hatası birikmesin
-        b.HasIndex(x => x.UrunKodu).IsUnique();
+        b.HasIndex(x => x.UrunKodu).IsUnique().HasFilter("[SilindiMi] = 0");   // Silinen ürünün kodu yeniden kullanılabilsin
 
         // EŞ ZAMANLILIK: rowversion kolonu her UPDATE'te kendiliğinden değişir. Biz okuduktan sonra başka biri
         // aynı satırı değiştirdiyse kayıt reddedilir; kimse diğerinin değişikliğini farkında olmadan ezmez.

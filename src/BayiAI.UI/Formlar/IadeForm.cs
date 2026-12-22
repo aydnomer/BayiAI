@@ -69,7 +69,7 @@ public class IadeForm : TemelForm
         alanlar.Controls.Add(_lkpUrun, 1, 1);
         alanlar.Controls.Add(Etiket("Miktar", 10.5F), 0, 2);
         alanlar.Controls.Add(_spnMiktar, 1, 2);
-        alanlar.Controls.Add(Etiket("Tutar (TL) *", 10.5F), 0, 3);
+        alanlar.Controls.Add(Etiket("Tutar (KDV dahil) *", 10.5F), 0, 3);
         alanlar.Controls.Add(_spnTutar, 1, 3);
         var lblAciklama = Etiket("Açıklama *", 10.5F);
         lblAciklama.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Top;

@@ -24,8 +24,9 @@ public class BayiConfiguration : IEntityTypeConfiguration<Bayi>
         b.Property(x => x.Adres).HasMaxLength(400);
         b.Property(x => x.IskontoOrani).HasPrecision(5, 2);
 
-        b.HasIndex(x => x.BayiKodu).IsUnique();
-        b.HasIndex(x => x.VergiNo).IsUnique();
+        // HasFilter: Silinen bayinin kodu ve vergi numarası yeniden kullanılabilsin (kayıt silinmez, SilindiMi işaretlenir).
+        b.HasIndex(x => x.BayiKodu).IsUnique().HasFilter("[SilindiMi] = 0");
+        b.HasIndex(x => x.VergiNo).IsUnique().HasFilter("[SilindiMi] = 0");
 
         b.HasOne(x => x.Bolge).WithMany(x => x.Bayiler).HasForeignKey(x => x.BolgeId);
         b.HasOne(x => x.SorumluKullanici).WithMany().HasForeignKey(x => x.SorumluKullaniciId);

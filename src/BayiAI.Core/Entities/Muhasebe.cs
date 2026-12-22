@@ -109,6 +109,12 @@ public class CariHareket : BaseEntity
     public decimal Borc { get; private set; }
     public decimal Alacak { get; private set; }
     public string? Aciklama { get; private set; }
+
+    // Sadece iadede doludur; kâr raporu iadeyi bu bilgilerle düşer.
+    public int? IadeUrunId { get; init; }             // Boş: ürünsüz iade (fiyat farkı)
+    public int? IadeMiktar { get; init; }
+    public decimal? IadeKdvHaric { get; init; }       // İade tutarının KDV'siz hali (kâr KDV hariç hesaplanır)
+    public decimal? IadeBirimMaliyet { get; init; }   // Geri gelen malın maliyeti. Bilinmiyorsa boş.
 }
 
 /// <summary>

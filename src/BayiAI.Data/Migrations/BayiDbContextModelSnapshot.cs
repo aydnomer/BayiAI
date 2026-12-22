@@ -139,14 +139,16 @@ namespace BayiAI.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BayiKodu")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
 
                     b.HasIndex("BolgeId");
 
                     b.HasIndex("SorumluKullaniciId");
 
                     b.HasIndex("VergiNo")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
 
                     b.ToTable("Bayi", null, t =>
                         {
@@ -224,7 +226,8 @@ namespace BayiAI.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Ad")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
 
                     b.ToTable("Bolge", (string)null);
                 });
@@ -255,6 +258,20 @@ namespace BayiAI.Data.Migrations
                     b.Property<int?>("FaturaId")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("IadeBirimMaliyet")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal?>("IadeKdvHaric")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("IadeMiktar")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("IadeUrunId")
+                        .HasColumnType("int");
+
                     b.Property<byte>("IslemTipi")
                         .HasColumnType("tinyint");
 
@@ -281,6 +298,8 @@ namespace BayiAI.Data.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("BayiId"), new[] { "Borc", "Alacak" });
 
                     b.HasIndex("FaturaId");
+
+                    b.HasIndex("IadeUrunId");
 
                     b.HasIndex("TahsilatId");
 
@@ -509,7 +528,8 @@ namespace BayiAI.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Ad")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
 
                     b.ToTable("KasaBanka", (string)null);
                 });
@@ -1149,7 +1169,8 @@ namespace BayiAI.Data.Migrations
                     b.HasIndex("KategoriId");
 
                     b.HasIndex("UrunKodu")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SilindiMi] = 0");
 
                     b.ToTable("Urun", null, t =>
                         {
@@ -1217,6 +1238,11 @@ namespace BayiAI.Data.Migrations
                     b.HasOne("BayiAI.Core.Entities.Fatura", "Fatura")
                         .WithMany()
                         .HasForeignKey("FaturaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BayiAI.Core.Entities.Urun", null)
+                        .WithMany()
+                        .HasForeignKey("IadeUrunId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("BayiAI.Core.Entities.Tahsilat", "Tahsilat")

@@ -133,6 +133,30 @@ public class CariServisi : ServisBase
         return IslemSonucu<List<IadeUrunu>>.Basari(liste);
     }
 
+    // Kâr raporu iadeyi KDV'siz tutar ve malın maliyetiyle düşer; ikisi iade anında belirlenip kayda yazılır.
+    // Ürünlü iade: Ürünün KDV oranı ve bu bayiye satılırken yazılan ortalama maliyet (yoksa bugünkü alış fiyatı).
+    // Fiyat farkı: Bayinin aldığı malların ortalama KDV oranı; mal geri gelmediği için maliyet yoktur.
+    private async Task<(decimal KdvOrani, decimal? Maliyet)> IadeKarBilgisiAsync(int bayiId, Urun? urun)
+    {
+        const decimal varsayilanKdv = 20;
+        var kalemler = _siparisler is null ? [] :
+            (await _siparisler.KalemleriyleListeleAsync(new DateTime(2000, 1, 1), Simdi.AddDays(1)))
+            .Where(s => s.BayiId == bayiId && (s.Durum is SiparisDurumu.SevkEdildi or SiparisDurumu.TeslimEdildi))
+            .SelectMany(s => s.Kalemler).ToList();
+
+        if (urun is null)
+        {
+            decimal matrah = kalemler.Sum(k => k.IskontoluTutar);
+            return (matrah > 0 ? kalemler.Sum(k => k.KdvTutari) * 100 / matrah : varsayilanKdv, null);
+        }
+
+        var maliyetli = kalemler.Where(k => k.UrunId == urun.Id && k.BirimMaliyet is not null).ToList();
+        decimal? maliyet = maliyetli.Count > 0
+            ? Math.Round(maliyetli.Sum(k => k.Miktar * k.BirimMaliyet!.Value) / maliyetli.Sum(k => k.Miktar), 4)
+            : urun.AlisFiyati > 0 ? urun.AlisFiyati : null;
+        return (urun.KdvOrani, maliyet);
+    }
+
     // İade: Bayi malı geri gönderdi veya fiyat farkı verildi. Bayinin borcu azalır (alacak yazılır).
     // urunId verilirse mal depoya geri girer: Stok artar ve stok hareketi yazılır.
     // urunId verilmezse (fiyat farkı) stok değişmez.
@@ -167,7 +191,14 @@ public class CariServisi : ServisBase
         try
         {
             // ÇOK BİÇİMLİLİK: IadeIslemi de bir ICariIslem; alacak tarafına yazar.
-            ICariIslem islem = new IadeIslemi(bayiId, tutar, aciklama.Trim());
+            var (kdvOrani, maliyet) = await IadeKarBilgisiAsync(bayiId, urun);
+            ICariIslem islem = new IadeIslemi(bayiId, tutar, aciklama.Trim())
+            {
+                UrunId = urun?.Id,
+                Miktar = urun is null ? null : miktar,
+                KdvHaric = Math.Round(tutar / (1 + kdvOrani / 100m), 2),
+                BirimMaliyet = maliyet
+            };
             hareket = islem.HareketOlustur();   // Tutar 0 veya eksiyse CariHareket hata fırlatır.
             urun?.StokGir(miktar);              // Mal depoya geri girdi (fiyat farkında urun null, stok değişmez).
         }

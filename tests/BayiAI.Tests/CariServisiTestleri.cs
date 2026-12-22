@@ -146,6 +146,12 @@ public class CariServisiTestleri
         Assert.Equal(StokHareketTipi.Giris, hareket.HareketTipi);
         Assert.Equal(2, hareket.Miktar);
         Assert.Equal(760m, (await servis.BakiyeAsync(1)).Veri);   // 1000 - 240
+
+        // Kâr raporunun iadeyi düşebilmesi için ürün, miktar ve KDV'siz tutar da kayda yazılır.
+        var cari = _cariHareketler.Kayitlar[^1];
+        Assert.Equal(1, cari.IadeUrunId);
+        Assert.Equal(2, cari.IadeMiktar);
+        Assert.Equal(Math.Round(240 / (1 + su.KdvOrani / 100m), 2), cari.IadeKdvHaric);
     }
 
     [Fact]

@@ -220,6 +220,11 @@ CREATE TABLE CariHareket (
     Borc        DECIMAL(18,2) NOT NULL DEFAULT 0,
     Alacak      DECIMAL(18,2) NOT NULL DEFAULT 0,
     Aciklama    NVARCHAR(300) NULL,
+    IadeUrunId       INT NULL,           -- Sadece iadede: geri gelen ürün, miktarı, KDV'siz tutar ve maliyet (kâr raporu için)
+    IadeMiktar       INT NULL,
+    IadeKdvHaric     DECIMAL(18,2) NULL,
+    IadeBirimMaliyet DECIMAL(18,4) NULL,
+    CONSTRAINT FK_CariHareket_IadeUrun FOREIGN KEY (IadeUrunId) REFERENCES Urun(Id),
     CONSTRAINT FK_CariHareket_Bayi     FOREIGN KEY (BayiId) REFERENCES Bayi(Id),
     CONSTRAINT FK_CariHareket_Fatura   FOREIGN KEY (FaturaId) REFERENCES Fatura(Id),
     CONSTRAINT FK_CariHareket_Tahsilat FOREIGN KEY (TahsilatId) REFERENCES Tahsilat(Id),

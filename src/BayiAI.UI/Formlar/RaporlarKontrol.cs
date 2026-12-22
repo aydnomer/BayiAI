@@ -350,7 +350,7 @@ public class RaporlarKontrol : TemelKontrol
         var satirlar = tur switch { "KarBayi" => r.Bayiler, "KarAy" => r.Aylar, _ => r.Urunler };
         string ozet = $"Satış {r.Satis:N2}  −  Ürün maliyeti {r.Maliyet:N2}  =  Brüt kâr {r.BrutKar:N2} TL\n" +
                       $"Brüt kâr {r.BrutKar:N2}  −  Masraflar {r.Masraf:N2}  =  Net kâr {r.NetKar:N2} TL\n" +
-                      "KDV hariç, sevk edilen siparişler. İadeler düşülmez.";
+                      (r.Iade > 0 ? $"KDV hariç, sevk edilen siparişler. {r.Iade:N2} TL iade satıştan düşüldü." : "KDV hariç, sevk edilen siparişler. Bu dönemde iade yok.");
         bool eksik = r.MaliyetsizSatis > 0;
         if (eksik)
             ozet += $"\nDikkat: Alış fiyatı girilmemiş {r.MaliyetsizUrunler.Count} ürünün {r.MaliyetsizSatis:N2} TL satışı hesaba katılmadı. Ürün kartından alış fiyatını girin.";
