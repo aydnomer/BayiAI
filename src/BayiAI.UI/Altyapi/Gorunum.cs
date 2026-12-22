@@ -175,13 +175,37 @@ public static class Gorunum
         var ic = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(14, 8, 12, 8), BackColor = Tema.Kart };
         ic.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         ic.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        deger = Etiket("-", 20F, FontStyle.Bold, Tema.SayfaBasligiYazi);
+        deger = Etiket("-", KutuDegerBoyut, FontStyle.Bold, Tema.SayfaBasligiYazi);
+        var etiket = deger;   // out parametresi olay içinde kullanılamadığı için kopyası
+        etiket.TextChanged += (_, _) => KutuyaSigdir(etiket);
+        etiket.SizeChanged += (_, _) => KutuyaSigdir(etiket);
         ic.Controls.Add(Etiket(baslik, 10F, FontStyle.Bold, Tema.YardimciYazi), 0, 0);
         ic.Controls.Add(deger, 0, 1);
         panel.Controls.Add(ic);
         if (vurgu is Color renk)
             panel.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 5, BackColor = renk });
         return panel;
+    }
+
+    // Özet kutusundaki değerin normal ve en küçük yazı boyutu.
+    private const float KutuDegerBoyut = 20F;
+    private const float KutuDegerEnKucuk = 11F;
+
+    // Değer kutuya sığmıyorsa (ör. dar ekranda uzun tutar) yazıyı sığana kadar küçültür; yer açılınca tekrar büyütür.
+    private static void KutuyaSigdir(LabelControl etiket)
+    {
+        if (etiket.IsDisposed || etiket.Width <= 0 || string.IsNullOrEmpty(etiket.Text)) return;
+
+        using var g = etiket.CreateGraphics();
+        float boyut = KutuDegerBoyut;
+        while (boyut > KutuDegerEnKucuk)
+        {
+            using var deneme = Yazi(boyut, FontStyle.Bold);
+            if (TextRenderer.MeasureText(g, etiket.Text, deneme).Width <= etiket.Width) break;
+            boyut -= 1F;
+        }
+        if (Math.Abs(etiket.Appearance.Font.Size - boyut) > 0.1F)
+            etiket.Appearance.Font = Yazi(boyut, FontStyle.Bold);
     }
 
     // Eşit genişlikte kutu satırı.
